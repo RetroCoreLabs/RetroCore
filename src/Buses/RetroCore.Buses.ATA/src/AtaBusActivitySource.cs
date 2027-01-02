@@ -35,8 +35,58 @@ namespace RetroCore.Buses.ATA
     /// <para>While it records, the same accesses go to an <see cref="AtaTransferReader"/>, which tells them as
     /// transfers: one for each command.</para>
     /// </remarks>
-    public sealed class AtaBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource
+    public sealed class AtaBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource, IBusFilterFields
     {
+        // The keys this bus's own recording test takes as keeping terms.
+        private static readonly string[] s_ownFilterKeys = { "reg", "register", "kind", "drive" };
+
+        // What this bus can filter on, in the order of the Field* constants. The number of reg: is the register's
+        // offset (0 to 8), as RegisterBits names them; those of kind: are the FieldKind* constants.
+        private static readonly BusFilterField[] s_filterFields =
+        {
+            BusFilterField.OfNames("kind", "what happened", new[]
+            {
+                new BusFilterValue("read", 1L << FieldKindRead, "a task-file register is read"),
+                new BusFilterValue("write", 1L << FieldKindWrite, "a task-file register is written"),
+                new BusFilterValue("command", 1L << FieldKindCommand, "a command is written to the Command register"),
+                new BusFilterValue("data", 1L << FieldKindData, "a word goes through the data port"),
+            }),
+            BusFilterField.OfNames("reg", "the register", new[]
+            {
+                new BusFilterValue("data", 1L << 0, "the data port", "0"),
+                new BusFilterValue("error", 1L << 1, "Error when read, Features when written", "features", "1"),
+                new BusFilterValue("count", 1L << 2, "Sector Count", "sector-count", "2"),
+                new BusFilterValue("lba-low", 1L << 3, "LBA Low, or Sector Number", "sector", "3"),
+                new BusFilterValue("lba-mid", 1L << 4, "LBA Mid, or Cylinder Low", "cylinder-low", "4"),
+                new BusFilterValue("lba-high", 1L << 5, "LBA High, or Cylinder High", "cylinder-high", "5"),
+                new BusFilterValue("drive-head", 1L << 6, "Drive/Head, or Device", "device", "6"),
+                new BusFilterValue("status", 1L << 7, "Status when read, Command when written", "command", "7"),
+                new BusFilterValue("control", 1L << ControlPosition, "Device Control when written, Alternate Status when read", "device-control", "alt-status", "alternate-status", "8"),
+            }, "register"),
+            BusFilterField.OfNames("drive", "the drive that is selected", new[]
+            {
+                new BusFilterValue("master", 1L << 0, "drive 0", "0"),
+                new BusFilterValue("slave", 1L << 1, "drive 1", "1"),
+            }, "who"),
+            BusFilterField.OfNames("dir", "which way the byte or word goes", new[]
+            {
+                new BusFilterValue("in", 1L << 0, "from the drive to the computer"),
+                new BusFilterValue("out", 1L << 1, "from the computer to the drive"),
+            }),
+            BusFilterField.OfHex("value", "the byte, or the word of the data port", 0, 0xFFFF),
+        };
+
+        private const int FieldKind = 0;
+        private const int FieldRegister = 1;
+        private const int FieldDrive = 2;
+        private const int FieldDirection = 3;
+        private const int FieldValue = 4;
+
+        private const int FieldKindRead = 0;
+        private const int FieldKindWrite = 1;
+        private const int FieldKindCommand = 2;
+        private const int FieldKindData = 3;
+
         /// <summary>The task file's eight registers, then the control block register.</summary>
         private const int RegisterCount = 9;
 
@@ -162,6 +212,29 @@ namespace RetroCore.Buses.ATA
         }
 
         /// <inheritdoc/>
+        public IReadOnlyList<BusFilterField> FilterFields => s_filterFields;
+
+        /// <inheritdoc/>
+        public long FilterFieldValue(in BusTraceRecord record, int field)
+        {
+            // A record holds the register's offset as its address and the selected drive as its member; a write
+            // of the Command register has the kind Command (OnAccess).
+            bool write = record.Kind != BusActivityKind.IoRead;
+            switch (field)
+            {
+                case FieldKind:
+                    return record.Address == 0 ? FieldKindData
+                        : record.Kind == BusActivityKind.Command ? FieldKindCommand
+                        : write ? FieldKindWrite : FieldKindRead;
+                case FieldRegister: return record.Address;
+                case FieldDrive: return record.Member;
+                case FieldDirection: return write ? 1 : 0;
+                case FieldValue: return record.Value;
+                default: return BusRecordFilter.NoValue;
+            }
+        }
+
+        /// <inheritdoc/>
         protected override void Hook()
         {
             _transfers.StartAgain();
@@ -173,6 +246,9 @@ namespace RetroCore.Buses.ATA
         {
             _bus.OnBusActivity -= _handler;
         }
+
+        /// <inheritdoc/>
+        protected override string[] OwnFilterKeys => s_ownFilterKeys;
 
         /// <inheritdoc/>
         protected override bool CheckTerm(in BusTraceFilterTerm term, out string error)

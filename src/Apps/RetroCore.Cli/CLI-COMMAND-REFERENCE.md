@@ -66,7 +66,7 @@ Arguments:
 
 ### `bus.dump`
 
-Print what a bus's trace kept, oldest first, in words: bus.dump isa 50. bus.dump all merges every bus of the machine, and the CPU trace (trace.on) as bus cpu, into one list by record number, each line naming its bus. N is how many records (default 100, 0 = all); --last prints the last N instead of the first N; --since ORDER starts at that record number (the number on each line). --raw prints each record's stored fields (kind, address, value, member) instead of words; --decoded is the default. Each line: record number, time (CPU cycles), then the event; a marker from bus.mark reads 'mark: text'. Every bus of a machine takes its record numbers from one counter, so the numbers order events across buses; a gap on one bus is another bus's record or a lost event (bus.list gives the lost count).
+Print what a bus's trace kept, oldest first, in words: bus.dump isa 50. bus.dump all merges every bus of the machine, and the CPU trace (trace.on) as bus cpu, into one list by record number, each line naming its bus. N is how many records (default 100, 0 = all); --show="kind:bytes -command:unlisten" prints only what that filter shows, in the bus's filter words (bus.fields) or @name of a saved filter, and changes nothing in what is recorded; --last prints the last N instead of the first N; --since ORDER starts at that record number (the number on each line). --raw prints each record's stored fields (kind, address, value, member) instead of words; --decoded is the default. Each line: record number, time (CPU cycles), then the event; a marker from bus.mark reads 'mark: text'. Every bus of a machine takes its record numbers from one counter, so the numbers order events across buses; a gap on one bus is another bus's record or a lost event (bus.list gives the lost count).
 
 Arguments:
 
@@ -77,17 +77,86 @@ Options:
 
  - `--last` — Print the last N records instead of the first N.
  - `--since` — Only records with this record number or a later one.
+ - `--show` — Print only what this filter shows, in the bus's filter words (bus.fields), or @name of a saved filter. What is recorded stays as it is.
  - `--raw` — Print the stored fields of each record, not the bus's words for it.
  - `--decoded` — Print each record in the bus's words (the default).
 
+### `bus.fields`
+
+Show what a bus can be filtered on: bus.fields iec. Prints the filter the bus records with now, every filter word of the bus with its values (the same words set what is recorded with bus.filter and what is shown with --show), and the filters saved for this kind of bus. --json gives {bus, kind, tracing, filter, fields:[{key, otherKeys, description, form, values:[{name, description, otherNames}] or lowest and highest}], saved:[{name, filter}]}.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name, as bus.list shows it (e.g. iec).
+
+Options:
+
+ - `--json` — Answer in JSON.
+
 ### `bus.filter`
 
-Set what a bus's trace records (not just what is shown): bus.filter isa card:2 kind:io,irq. Terms are separated by spaces and all must match; values inside a term by commas, and any may match. No terms records everything again. Run with a bus and no terms to see the terms that bus knows. ISA: card:<slot, card id or part of its name> port:<hex port or range, e.g. 3F8-3FF> kind:io,in,out,irq,dma. Memory: addr:<hex address or range, e.g. 400-4FF> kind:read,write,fetch,in,out,io,dma space:<space name or number>. IDE: reg:<register name, control, or 0-8> kind:read,write,data,command drive:0,1. SCSI: kind:control,data,command phase:data-out,data-in,command,status,msg-out,msg-in target:0-7. IEC: kind:lines,bytes,fastload line:atn,clk,data,srq,reset. Econet: station:<0-255> port:<hex>.
+Set what a bus's trace records (not just what is shown): bus.filter isa card:2 kind:io,irq. Terms are separated by spaces and all must match; values inside a term by commas, and any may match. No terms records everything again. A minus sign in front of a term takes those events away: bus.filter isa -port:60,64 -kind:irq. bus.fields <bus> lists every word a bus knows with its values; the list here names the common ones. ISA: card:<slot, card id or part of its name> port:<hex port or range, e.g. 3F8-3FF> kind:io,in,out,irq,dma. Memory: addr:<hex address or range, e.g. 400-4FF> kind:read,write,fetch,in,out,io,dma space:<space name or number>. IDE: reg:<register name, control, or 0-8> kind:read,write,data,command drive:0,1. SCSI: kind:control,data,command phase:data-out,data-in,command,status,msg-out,msg-in target:0-7. IEC: kind:lines,bytes,fastload line:atn,clk,data,srq,reset. Econet: station:<0-255> port:<hex>.
 
 Arguments:
 
  - `bus` (required) — The bus id or name, as bus.list shows it (e.g. isa).
  - `terms` (optional) — Filter terms, e.g. card:2 port:3F8-3FF kind:io,irq. Omit to record everything.
+
+### `bus.filter.delete`
+
+Take a saved filter away: bus.filter.delete iec loads. What the bus records with now stays as it is.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name, as bus.list shows it.
+ - `name` (required) — The name the filter was saved under.
+
+### `bus.filter.list`
+
+List the saved filters: kind of bus, name, filter. Give a bus to list only those of its kind: bus.filter.list iec. --json gives {saved:[{kind, name, filter}]}.
+
+Arguments:
+
+ - `bus` (optional) — A bus id or name; omit for the filters of every kind of bus.
+
+Options:
+
+ - `--json` — Answer in JSON.
+
+### `bus.filter.load`
+
+Record with a saved filter: bus.filter.load iec loads. The same as bus.filter with the saved terms. To only show through a saved filter, and record as before, give @name to --show: bus.dump iec --show=@loads.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name, as bus.list shows it.
+ - `name` (required) — The name the filter was saved under.
+
+### `bus.filter.save`
+
+Save a filter under a name: bus.filter.save iec loads kind:bytes -command:unlisten. Without terms the filter the bus records with now is saved. A filter is saved for the kind of bus (every IEC bus of every machine), in the file bus-filters.txt of the settings folder; the bus monitor window shows the same ones. A name is letters, digits, - and _. Saving under a name that is taken replaces it.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name, as bus.list shows it.
+ - `name` (required) — The name to save under.
+ - `terms` (optional) — The filter, e.g. kind:bytes -command:unlisten. Omit to save the filter the bus records with.
+
+### `bus.follow`
+
+Follow a bus while the machine runs: bus.follow iec --after=1200 --show="kind:bytes dir:in". Gives the records after the one you name; when there is none yet, it waits until one comes or the time is up (--timeout, milliseconds of real time, default 10000, 0 does not wait). Without --after it starts behind the newest record kept, so only what happens from now on comes. --show takes the bus's filter words (bus.fields) or @name of a saved filter and changes nothing in what is recorded. The answer ends with the number to give as --after next time; call it again and again to get the events as they come. all follows every bus; the CPU trace does not end a wait. --json gives {clockHz, after, records:[{record, cycles, seconds, bus, text}]}. Waiting is for the MCP tool bus_follow; typed in the window, use bus.read.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name, or all.
+
+Options:
+
+ - `--after` — Only records with a higher number than this; omit to start behind the newest record.
+ - `--count` — The most records to give (default 200).
+ - `--show` — Give only what this filter shows, in the bus's filter words, or @name of a saved filter.
+ - `--timeout` — The longest time to wait for something new, in milliseconds of real time (default 10000, 0 does not wait).
+ - `--json` — Answer in JSON.
 
 ### `bus.lines`
 
@@ -115,7 +184,7 @@ Arguments:
 
 ### `bus.read`
 
-Read what a bus recorded after a record you know, to follow it: bus.read iec --after 1200. Give the number of the last record you read; the answer ends with the number to give next time. all reads every bus and the CPU trace in order. --json gives {clockHz, records:[{record, cycles, seconds, bus, text}]}.
+Read what a bus recorded after a record you know, to follow it: bus.read iec --after 1200. Give the number of the last record you read; the answer ends with the number to give next time. all reads every bus and the CPU trace in order. --show="kind:bytes -command:unlisten" gives only what that filter shows, in the bus's filter words (bus.fields) or @name of a saved filter. To wait for what comes next, use bus.follow. --json gives {clockHz, records:[{record, cycles, seconds, bus, text}]}.
 
 Arguments:
 
@@ -125,6 +194,7 @@ Options:
 
  - `--after` — Only records with a higher number than this.
  - `--count` — The most records to give (default 200).
+ - `--show` — Give only what this filter shows, in the bus's filter words (bus.fields), or @name of a saved filter. What is recorded stays as it is.
  - `--json` — Answer in JSON.
 
 ### `bus.save`
@@ -197,7 +267,7 @@ Options:
 
 ### `bus.transfers`
 
-List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.
+List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. --show gives only the transfers a filter shows, in words that are the same on every bus: bus.transfers iec --show "device:8 -result:ok" (device:, channel:, result:ok,failed,note,going, bytes:, block:, text:"words"; a minus sign in front hides; @name is a filter saved from the story of the Bus Activity window). Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.
 
 Arguments:
 
@@ -207,6 +277,7 @@ Arguments:
 Options:
 
  - `--errors` — Only transfers that went wrong.
+ - `--show` — Give only the transfers this filter shows, e.g. "device:8 -result:ok", or @name of a saved filter for transfers.
  - `--json` — Answer in JSON.
 
 ### `bus.wait`
@@ -1995,14 +2066,6 @@ Arguments:
  - `slot` (optional) — Slot id to override (e.g. system, video). Omit to just list slots.
  - `path` (optional) — File to load into the slot. Required when <slot> is given.
 
-### `machine.rom.download`
-
-Fetch the free ROM files known for the attached machine's missing ROMs, or for one slot: machine.rom.download <slot>.
-
-Arguments:
-
- - `slot` (optional) — Slot to fill. Omit for every missing ROM.
-
 ### `machine.run`
 
 Start / resume the attached machine's CPU. No-op when already running.
@@ -2110,6 +2173,16 @@ Import setup files made by machine.export-setup or File > Export setup as setups
 Arguments:
 
  - `files` (required) — Files or folders (full paths, or names in the Exports folder), then optional new-name or overwrite, then optional skip and names.
+
+## machine.rom
+
+### `machine.rom.download`
+
+Fetch the free ROM files known for the attached machine's missing ROMs, or for one slot: machine.rom.download <slot>.
+
+Arguments:
+
+ - `slot` (optional) — Slot to fill. Omit for every missing ROM.
 
 ## mcp
 
@@ -2814,6 +2887,18 @@ Arguments:
 
  - `part` (optional) — steps, bytes, records, lines or off
 
+### `ui.bus.filter`
+
+Filter what the page in front of the Bus Activity window shows: ui.bus.filter kind:bytes -command:unlisten. The page goes to its list of records. The terms are the filter words of the bus (bus.fields <bus> lists them); a minus sign in front hides; no terms shows everything again. --story filters the story instead, one line for each piece of work, in words that are the same on every bus: ui.bus.filter --story device:8 -result:ok (device:, channel:, result:ok,failed,note,going, bytes:, block:, text:"words"). Nothing changes in what the bus records (that is bus.filter). 'ui.state' tells the filter in use, and why one was refused. Window app only.
+
+Arguments:
+
+ - `terms` (optional) — The filter, e.g. kind:bytes -command:unlisten. Omit to show everything.
+
+Options:
+
+ - `--story` — Filter the story (the transfers), not the records.
+
 ### `ui.bus.freeze`
 
 Let the Bus Activity window stand still while the machine and the recording go on: ui.bus.freeze on, or off. Window app only.
@@ -3124,13 +3209,13 @@ Arguments:
 
  - `id` (optional) — Catalogue id (see machine.list)
 
-### `ui.settings.cancel`
-
-The Settings tab's Cancel button: throws away the changes made there since the last save. Window app only.
-
 ### `ui.roms.open`
 
 Open the ROM window of the running machine, or bring it to the front: which ROMs it needs, which are missing, and a button that fetches a free one where one is known. Window app only (machine.rom and machine.rom.download in retrocore-cli).
+
+### `ui.settings.cancel`
+
+The Settings tab's Cancel button: throws away the changes made there since the last save. Window app only.
 
 ### `ui.settings.open`
 

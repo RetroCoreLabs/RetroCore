@@ -13,7 +13,8 @@ namespace RetroCore.Abstractions.Diagnostics
 {
     /// <summary>
     /// One term of a bus trace filter: a key and the values any of which may match, as in
-    /// <c>port:3F8-3FF,2F8</c>.
+    /// <c>port:3F8-3FF,2F8</c>. A term with a minus sign in front, <c>-port:60</c>, takes away what matches
+    /// in place of keeping it.
     /// </summary>
     public readonly struct BusTraceFilterTerm
     {
@@ -27,9 +28,27 @@ namespace RetroCore.Abstractions.Diagnostics
         /// The values, never empty.
         /// </param>
         public BusTraceFilterTerm(string key, string[] values)
+            : this(key, values, false)
+        {
+        }
+
+        /// <summary>
+        /// Builds a term that keeps or takes away.
+        /// </summary>
+        /// <param name="key">
+        /// The key, in lower case.
+        /// </param>
+        /// <param name="values">
+        /// The values; empty for a word that stands alone.
+        /// </param>
+        /// <param name="takesAway">
+        /// True when what matches is taken away; false when only what matches is kept.
+        /// </param>
+        public BusTraceFilterTerm(string key, string[] values, bool takesAway)
         {
             Key = key;
             Values = values;
+            TakesAway = takesAway;
         }
 
         /// <summary>
@@ -41,13 +60,19 @@ namespace RetroCore.Abstractions.Diagnostics
         /// Gets the values.
         /// </summary>
         public string[] Values { get; }
+
+        /// <summary>
+        /// Gets whether what matches is taken away (the term was written with a minus sign in front).
+        /// </summary>
+        public bool TakesAway { get; }
     }
 
     /// <summary>
     /// Splits bus trace filter text into terms, the same way for every bus (section 3.4 of the
     /// bus tracing design). Terms are separated by spaces and all must match; inside a term the
-    /// values are separated by commas and any may match. Each bus then compiles the terms it
-    /// understands into its own cheap test, and refuses the rest.
+    /// values are separated by commas and any may match. A term with a minus sign in front takes away
+    /// what matches. Each bus then compiles the keeping terms it understands into its own cheap test, and
+    /// refuses the rest; the terms that take away go to <see cref="BusRecordFilter"/>, one for every bus.
     /// </summary>
     public static class BusTraceFilterText
     {
@@ -80,6 +105,11 @@ namespace RetroCore.Abstractions.Diagnostics
             for (int i = 0; i < words.Length; i++)
             {
                 string word = words[i];
+                bool takesAway = word.Length > 1 && word[0] == '-';
+                if (takesAway)
+                {
+                    word = word.Substring(1);
+                }
                 int colon = word.IndexOf(':');
                 if (colon <= 0 || colon == word.Length - 1)
                 {
@@ -95,7 +125,7 @@ namespace RetroCore.Abstractions.Diagnostics
                     terms.Clear();
                     return false;
                 }
-                terms.Add(new BusTraceFilterTerm(key, values));
+                terms.Add(new BusTraceFilterTerm(key, values, takesAway));
             }
             return true;
         }
@@ -119,6 +149,43 @@ namespace RetroCore.Abstractions.Diagnostics
         /// </returns>
         public static bool TryParseEvent(string? text, List<BusTraceFilterTerm> terms, out string error)
         {
+            if (!TryParseWords(text, terms, false, out error))
+            {
+                return false;
+            }
+            if (terms.Count == 0)
+            {
+                error = "Say which event.";
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Splits the text of a filter for what is shown into terms, for <see cref="BusRecordFilter"/>. As
+        /// <see cref="TryParseEvent"/>, and two things more: the text may be empty (everything is shown), and a
+        /// term with a minus sign in front takes away what matches (<c>-kind:irq</c>, <c>-error</c>).
+        /// </summary>
+        /// <param name="text">
+        /// The text; empty or null gives no terms.
+        /// </param>
+        /// <param name="terms">
+        /// Where the terms go, in the order written; one that stands alone has no values.
+        /// </param>
+        /// <param name="error">
+        /// Why the text was refused, in plain words; empty when it was taken.
+        /// </param>
+        /// <returns>
+        /// True when the text was taken.
+        /// </returns>
+        public static bool TryParseShown(string? text, List<BusTraceFilterTerm> terms, out string error)
+        {
+            return TryParseWords(text, terms, true, out error);
+        }
+
+        // The words of an event or of a filter for what is shown: key:value, a word alone, values in quotation marks.
+        private static bool TryParseWords(string? text, List<BusTraceFilterTerm> terms, bool mayTakeAway, out string error)
+        {
             if (terms == null) throw new ArgumentNullException(nameof(terms));
             terms.Clear();
             error = string.Empty;
@@ -134,6 +201,11 @@ namespace RetroCore.Abstractions.Diagnostics
                 }
                 string word = rest.Substring(0, end);
                 rest = rest.Substring(end).TrimStart();
+                bool takesAway = mayTakeAway && word.Length > 1 && word[0] == '-';
+                if (takesAway)
+                {
+                    word = word.Substring(1);
+                }
                 int colon = word.IndexOf(':');
                 string[] values = colon < 0 ? Array.Empty<string>() : SplitValues(word.Substring(colon + 1));
                 if (quoted || colon == 0 || (colon > 0 && values.Length == 0))
@@ -142,12 +214,7 @@ namespace RetroCore.Abstractions.Diagnostics
                     terms.Clear();
                     return false;
                 }
-                terms.Add(new BusTraceFilterTerm((colon < 0 ? word : word.Substring(0, colon)).ToLowerInvariant(), values));
-            }
-            if (terms.Count == 0)
-            {
-                error = "Say which event.";
-                return false;
+                terms.Add(new BusTraceFilterTerm((colon < 0 ? word : word.Substring(0, colon)).ToLowerInvariant(), values, takesAway));
             }
             return true;
         }

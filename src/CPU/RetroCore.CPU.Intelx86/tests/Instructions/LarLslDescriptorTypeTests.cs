@@ -22,7 +22,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// the system types 1, 2, 3, 9 and B (the TSSs and the LDT) are valid; no gate is. On a
     /// type LSL refuses, "ZF is cleared to 0, and the destination register is
     /// unchanged."</para>
-    /// <para>Before 2026-11-08 both instructions accepted every present descriptor, so LSL
+    /// <para>Earlier both instructions accepted every present descriptor, so LSL
     /// returned a "limit" for a call gate and LAR set ZF for the invalid types.</para>
     /// </remarks>
     [TestFixture]

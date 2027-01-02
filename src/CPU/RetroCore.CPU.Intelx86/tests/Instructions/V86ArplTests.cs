@@ -22,7 +22,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <para>Windows 3.x in 386 enhanced mode finds a 63h byte in the BIOS ROM and sends
     /// virtual-8086 code there to get back into its own 32-bit code through this fault. The
     /// CPU ran ARPL as an instruction instead, execution went on past the 63h byte at
-    /// FE4B:1632, and Windows went back to DOS (traced 2026-11-09).</para>
+    /// FE4B:1632, and Windows went back to DOS (traced).</para>
     /// </remarks>
     [TestFixture]
     public class V86ArplTests

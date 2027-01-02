@@ -40,6 +40,9 @@ namespace RetroCore.Desktop.Controls
         private readonly EmulationEngine _engine;
         private readonly string _busId;
         private readonly BusToolRow _tools;
+        private readonly BusReading _reading;
+        private readonly BusReading[] _readings;
+        private readonly BusStoryArea _records;
         private readonly Button _clearPicture;
         private readonly WrapPanel _kinds;
         private readonly BusActivityHeatmapControl _heatmap;
@@ -71,6 +74,12 @@ namespace RetroCore.Desktop.Controls
             _engine = engine;
             _busId = entry.Id;
             _tools = new BusToolRow(window, engine, entry.Id, entry.Kind);
+            _reading = new BusReading(entry);
+            _readings = new[] { _reading };
+            // The memory tells no transfers, so its lists are the records only, with the filter row above them.
+            _records = new BusStoryArea(false, _reading.Colours, true) { MinHeight = 120 };
+            _records.ReadWanted += window.RefreshNow;
+            _records.RecordOnlyWanted += text => window.Do("bus.filter " + entry.Id + " " + text);
             _kinds = new WrapPanel { ItemSpacing = 12, LineSpacing = 4 };
             _hover = UiParts.Text(HoverHelp, size: 11, mono: true);
             _hover.TextWrapping = TextWrapping.Wrap;
@@ -128,7 +137,7 @@ namespace RetroCore.Desktop.Controls
             body.Children.Add(splitter);
             body.Children.Add(sideCard);
 
-            Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 8 };
+            Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,3*,2*"), RowSpacing = 8 };
             // Only the picture starts afresh, e.g. just before the thing to look at; what was recorded stays.
             _clearPicture = new Button { Content = "Clear picture", MinWidth = 0, VerticalAlignment = VerticalAlignment.Top };
             ToolTip.SetTip(_clearPicture, "Make every square black and count from zero. What was recorded stays");
@@ -139,9 +148,11 @@ namespace RetroCore.Desktop.Controls
             kindsRow.Children.Add(_clearPicture);
             Grid.SetRow(kindsRow, 1);
             Grid.SetRow(body, 2);
+            Grid.SetRow(_records, 3);
             root.Children.Add(_tools);
             root.Children.Add(kindsRow);
             root.Children.Add(body);
+            root.Children.Add(_records);
             Content = root;
         }
 
@@ -149,7 +160,7 @@ namespace RetroCore.Desktop.Controls
         public BusToolRow Tools => _tools;
 
         /// <inheritdoc/>
-        public BusStoryArea? Lists => null;
+        public BusStoryArea? Lists => _records;
 
         /// <summary>Gets what was counted in each piece of the memory; null while it does not watch.</summary>
         public BusActivityMap? Map => _map;
@@ -230,6 +241,11 @@ namespace RetroCore.Desktop.Controls
                     _map?.Clear();
                 }
                 _tools.Read(machine, trace);
+                if (_window.IsFrozen) _reading.ReadCounts(buses[i]);
+                else _reading.Read(machine, buses[i]);
+                _records.Read(_readings, null, _window.IsFrozen, _isTracing
+                    ? "Nothing is recorded yet. Every access of the memory comes here as a line."
+                    : "Recording is off. Press Record, and every access of the memory comes here as a line.");
             }
             if (_source == null || _map == null) return;
             if (_window.IsFrozen)
@@ -247,6 +263,7 @@ namespace RetroCore.Desktop.Controls
         public void Draw()
         {
             _tools.Draw();
+            _records.Draw();
             if (!ReferenceEquals(_drawnMap, _map))
             {
                 _drawnMap = _map;

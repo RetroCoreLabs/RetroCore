@@ -297,7 +297,7 @@ namespace RetroCore.CPU.Intelx86.Tests
         /// <remarks>
         /// SALC (0xD6) on the 80186 is the case: the 80C186 User's Manual (272164-001, 1992)
         /// Table C.2, page C-14, lists D6 as "(not used)", and no real-chip recording of the
-        /// 80186 has been published. Until 2026-11-11 this test used INT imm8, which then had no
+        /// 80186 has been published. Earlier this test used INT imm8, which then had no
         /// label at all, and then SALC on the 8086, which now has the counts measured on a real
         /// 8086 (<see cref="SALC_costs_the_counts_measured_on_the_real_chips"/>).
         /// </remarks>
@@ -320,7 +320,7 @@ namespace RetroCore.CPU.Intelx86.Tests
         /// instruction): on the 8086 and 8088 SALC takes 3 clocks with carry clear and 4 with
         /// carry set; on the 80286 4 with carry clear and 3 with carry set. NOP and CLC in the
         /// same recordings take the 3 and 2 clocks Intel prints for them, which is what the
-        /// measurement was calibrated on. Before 2026-11-11 SALC cost the fallback, 3, on every
+        /// measurement was calibrated on. Earlier SALC cost the fallback, 3, on every
         /// CPU and whatever the carry.
         /// <para>The loop adds a fixed fetch cost per instruction byte on the 8086, so the test
         /// runs a NOP (0x90, one byte, 3 clocks on both CPUs: 8086 Family User's Manual Table
@@ -356,11 +356,11 @@ namespace RetroCore.CPU.Intelx86.Tests
         }
 
         /// <summary>
-        /// The counts added on 2026-11-11 for the 8086, 80186 and 80286 instructions that had no
+        /// The counts of the 8086, 80186 and 80286 instructions that once had no
         /// label: each is the figure Intel prints, read off the page image, except the 80286 ESC,
         /// which no Intel page prints and which was measured on a real 80286 (SingleStepTests
         /// hardware recordings, every address form, calibrated on MOV and TEST of the same length).
-        /// NOP on the 8086 and 80186 was labelled 2 without a source until 2026-11-11; both
+        /// NOP on the 8086 and 80186 was once labelled 2 without a source; both
         /// manuals print 3, and a real 8086 measures 3.
         /// </summary>
         /// <remarks>

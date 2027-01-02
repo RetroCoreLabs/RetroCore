@@ -10,14 +10,14 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests
 {
     /// <summary>
-    /// Wave 4.5b.1 — verify the per-<see cref="Cpu8086"/>-instance
+    /// Verify the per-<see cref="Cpu8086"/>-instance
     /// <see cref="DispatchTable"/> is populated for the requested
     /// <see cref="CpuLevel"/> at construction. The hot-path dispatch never
     /// branches on <see cref="CpuLevel"/>; the divergence between silicon
     /// variants lives in <i>which delegate</i> sits in each opcode slot at
     /// init time. These tests assert that filtering happened (not the
-    /// correctness of the eventual handler bodies — those land in later
-    /// Wave 4.5b sub-waves).
+    /// correctness of the handler bodies — the tests of each instruction
+    /// check those).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -61,8 +61,7 @@ namespace RetroCore.CPU.Intelx86.Tests
                 "On 80186+, slot 0x60 (PUSHA) must NOT be the Jcc alias handler.");
 
             // It must also not be OpInvalid — the filter wired SOMETHING
-            // there (currently the Op186Placeholder; real handler lands in
-            // a later Wave 4.5b sub-wave).
+            // there (a placeholder or the real handler).
             Assert.That(table.Primary[0x60], Is.Not.EqualTo((OpHandler)DispatchTable.OpInvalid),
                 "On 80186+, slot 0x60 (PUSHA) must be filled by the 80186+ filter, not left as OpInvalid.");
         }
@@ -111,7 +110,7 @@ namespace RetroCore.CPU.Intelx86.Tests
             DispatchTable table = cpu.Table;
 
             // On 8086 / 80186 silicon byte 0x0F was POP CS (left as OpInvalid
-            // for v1 — undocumented; no production code uses it). The
+            // — undocumented; no production code uses it). The
             // 80286+ two-byte instruction escape MUST NOT be wired here.
             Assert.That(table.Primary[0x0F], Is.EqualTo((OpHandler)DispatchTable.OpInvalid),
                 "On 8086, slot 0x0F must be OpInvalid (POP CS placeholder), not the 80286+ two-byte escape.");
@@ -185,10 +184,10 @@ namespace RetroCore.CPU.Intelx86.Tests
 
             // CpuLevel.Intel80486 is the early i486 SX of the i486 Programmer's Reference
             // Manual (1992), which has no CPUID instruction page; it tells a 486 from a 386 by
-            // the AC flag (486prm.txt lines 5225-5227). Decided by the owner on 2026-11-10;
+            // the AC flag (486prm.txt lines 5225-5227). Decided by the owner;
             // a later 486 DX with CPUID is a separate CPU type
-            // (src/docs/architecture/i486dx-later-cpu-plan.md). Until then this test
-            // expected the CPUID handler (Wave 4.5b).
+            // (CpuLevel.Intel80486DX). Earlier this test
+            // expected the CPUID handler.
             Assert.That(table.Secondary[0xA2], Is.EqualTo((OpHandler)DispatchTable.OpInvalid),
                 "On the early 80486 SX, Secondary[0xA2] (CPUID) must be OpInvalid.");
         }
@@ -200,8 +199,8 @@ namespace RetroCore.CPU.Intelx86.Tests
             var cpu = new Cpu8086(bus, CpuLevel.Intel80486);
             DispatchTable table = cpu.Table;
 
-            // Wave 4.5b promoted Secondary[0xC8..0xCF] from Op486Placeholder
-            // to the real BSWAP r32 handler shipped in InstructionsX486.cs.
+            // Secondary[0xC8..0xCF] hold the real BSWAP r32 handler of
+            // InstructionsX486.cs, no longer Op486Placeholder.
             // One handler covers all eight register encodings; the low 3
             // bits of CurrentOpcode select the GPR.
             for (int op = 0xC8; op <= 0xCF; op++)
@@ -239,7 +238,7 @@ namespace RetroCore.CPU.Intelx86.Tests
                 "DispatchTable.Level must reflect the CpuLevel passed to the Cpu8086 ctor.");
         }
 
-        // ── Wave 4.5b.2 — ENTER / LEAVE / BOUND real-handler filter ─────
+        // ── ENTER / LEAVE / BOUND real-handler filter ─────
         // On 8086 / 8088 silicon: 0xC8 / 0xC9 alias RETF imm16 / RETF (the
         // 0xCA / 0xCB handlers), and 0x62 falls in the 0x60..0x6F Jcc-alias
         // range. On 80186+: 0xC8 is ENTER, 0xC9 is LEAVE, 0x62 is BOUND r16,
@@ -265,7 +264,7 @@ namespace RetroCore.CPU.Intelx86.Tests
             DispatchTable table = cpu.Table;
 
             // On 80186+, slot 0xC8 must be wired to the real ENTER handler
-            // (Wave 4.5b.2 promoted it from Op186Placeholder).
+            // (no longer Op186Placeholder).
             Assert.That(table.Primary[0xC8], Is.EqualTo((OpHandler)global::RetroCore.CPU.Intelx86.Instructions.Instructions.OpEnter_C8),
                 "On 80186, slot 0xC8 must be the real ENTER handler (Wave 4.5b.2).");
             Assert.That(table.Primary[0xC8], Is.Not.EqualTo((OpHandler)DispatchTable.Op186Placeholder),
@@ -312,10 +311,10 @@ namespace RetroCore.CPU.Intelx86.Tests
                 "On 8088, slot 0x62 must be the Jcc-alias handler (BOUND is 80186+).");
         }
 
-        // ── Wave 4.5b — INS / OUTS (80186+ block I/O) filter tests ──────
+        // ── INS / OUTS (80186+ block I/O) filter tests ──────
         // On 8088 silicon 0x6C..0x6F alias Jcc rel8 (same handler as 0x70).
         // On 80186+ they become INSB / INSW / OUTSB / OUTSW (real handlers
-        // wired by Wave 4.5b). Verify both ends of the filter.
+        // wired). Verify both ends of the filter.
 
         [Test]
         public void Cpu8088_Slot_0x6C_To_0x6F_AreJccAliasHandlers()
@@ -344,7 +343,7 @@ namespace RetroCore.CPU.Intelx86.Tests
             DispatchTable table = cpu.Table;
 
             // INSB on 80186+ — must be the real handler, NOT the Jcc alias
-            // and NOT the Wave 4.5b.1 placeholder.
+            // and NOT the placeholder.
             Assert.That(table.Primary[0x6C], Is.Not.SameAs(table.Primary[0x70]),
                 "On 80186+, slot 0x6C (INSB) must NOT be the Jcc alias handler.");
             Assert.That(table.Primary[0x6C], Is.Not.EqualTo((OpHandler)DispatchTable.Op186Placeholder),
@@ -421,7 +420,7 @@ namespace RetroCore.CPU.Intelx86.Tests
                 "Cpu8086 ctor must wire its DispatchTable into CpuState8086.DispatchTable so OpTwoByteEscape can chain through.");
         }
 
-        // ── Wave 4.5b.2 — Shift-by-imm8 (0xC0/0xC1) real-handler filter ─
+        // ── Shift-by-imm8 (0xC0/0xC1) real-handler filter ─
 
         [Test]
         public void Cpu8086_Slot_0xC0_IsRetImm16Alias_NotShiftImm8()
@@ -473,7 +472,7 @@ namespace RetroCore.CPU.Intelx86.Tests
                 "On 80286, slot 0xC1 must still be the shift-by-imm8 word handler.");
         }
 
-        // ── Wave 4.5b.2 — three-operand IMUL (0x69/0x6B) real-handler ───
+        // ── three-operand IMUL (0x69/0x6B) real-handler ───
 
         [Test]
         public void Cpu8088_Slot_0x69_IsJccAlias_NotImulImm16()
@@ -536,14 +535,14 @@ namespace RetroCore.CPU.Intelx86.Tests
                 "On 80286, slot 0x6B must still be the three-operand IMUL imm8 handler.");
         }
 
-        // ── Wave 4.5b — system instructions (SLDT/STR/LLDT/LTR/VERR/VERW) ──
+        // ── system instructions (SLDT/STR/LLDT/LTR/VERR/VERW) ──
 
         [Test]
         public void Cpu8086_Secondary_0x00_IsOpInvalid_NoGroup6()
         {
             // Pre-80286 silicon never reaches Secondary[] because 0x0F is
             // OpInvalid. Verify the Secondary slot itself stays OpInvalid
-            // so a future refactor that wires 0x0F unconditionally doesn't
+            // so a change that wires 0x0F unconditionally doesn't
             // silently dispatch system instructions on pre-286 hardware.
             var bus = new TestBus();
             var cpu = new Cpu8086(bus, CpuLevel.Intel8086);
@@ -600,7 +599,7 @@ namespace RetroCore.CPU.Intelx86.Tests
                 "On 80486, Secondary[0x00] must be the Group 6 sub-dispatch handler.");
         }
 
-        // ── Wave 4.5b — CPUID + BSWAP CpuLevel filter exhaustive ─────────
+        // ── CPUID + BSWAP CpuLevel filter exhaustive ─────────
 
         [Test]
         public void Cpu80186_Secondary_0xA2_IsOpInvalid_NoCpuid()

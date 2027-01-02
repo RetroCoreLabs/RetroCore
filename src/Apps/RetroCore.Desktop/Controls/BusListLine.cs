@@ -70,6 +70,12 @@ namespace RetroCore.Desktop.Controls
         /// <summary>Gets the line of the story it shows; null for a record.</summary>
         public BusStoryLine? Story { get; private init; }
 
+        /// <summary>Gets the trace of the bus a record's line is from; null for a transfer, a mark and the processor's trace.</summary>
+        public RetroCore.Abstractions.Diagnostics.IBusTraceSource? Trace { get; private init; }
+
+        /// <summary>Gets the record of a record's line; only when <see cref="Trace"/> is not null.</summary>
+        public RetroCore.Abstractions.Diagnostics.BusTraceRecord RecordData { get; private init; }
+
         /// <summary>A line of the story.</summary>
         /// <param name="story">The line.</param>
         /// <param name="icon">The icon of the device.</param>
@@ -118,6 +124,8 @@ namespace RetroCore.Desktop.Controls
                 Icon = entry.IsMarker ? MarkIcon : string.Empty,
                 BrushKey = entry.IsMarker ? "WarningBrush" : brushKey,
                 Kind = entry.IsMarker ? BusListLineKind.Mark : BusListLineKind.Plain,
+                Trace = entry.Trace,
+                RecordData = entry.Record,
             };
         }
 

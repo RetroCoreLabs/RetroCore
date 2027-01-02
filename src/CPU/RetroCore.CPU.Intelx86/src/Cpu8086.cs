@@ -341,7 +341,6 @@ namespace RetroCore.CPU.Intelx86
         /// <see cref="BreakpointAddress"/> and stack frame 0 name code. It becomes EIP =
         /// address - CS base in the CURRENT code segment; CS is never changed, so an address
         /// below the segment base or past its limit (real mode: past 0xFFFF) is refused.
-        /// Before 2026-11-22 the goto wrote the linear address into IP.
         /// </summary>
         /// <param name="address">The linear target address.</param>
         /// <param name="error">Why the move was refused; null on success.</param>
@@ -545,8 +544,8 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.BcdStandardAdjust = level >= CpuLevel.Intel80286;
             // LOCK-prefix validity (#UD on a non-lockable / register-dest form)
             // is enforced on the 80386+; the 8086/8088/80186/80286 accept any
-            // LOCK in real mode (verified: gating this at 80286 regressed the
-            // 286 corpus by ~29k — the 286 does NOT #UD invalid real-mode LOCK).
+            // LOCK in real mode (checked against the 286 test data: the 286
+            // does NOT #UD invalid real-mode LOCK).
             _regs.State.LockUdChecks = level >= CpuLevel.Intel80386;
 
             // Latch the silicon level as a byte so
@@ -570,8 +569,8 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Attach a custom <see cref="IAddressTranslator"/> — used by future
-        /// 80286 / 80386 follow-ups that need a different segmentation /
+        /// Attach a custom <see cref="IAddressTranslator"/> — for a caller
+        /// that needs a different segmentation /
         /// paging strategy. Pair with the concrete
         /// <c>RetroCore.SystemBus.SystemBus</c> instance that
         /// the translator's output addresses are dispatched into.
@@ -1205,8 +1204,7 @@ namespace RetroCore.CPU.Intelx86
             // InterruptInhibit, and NO interrupt is taken at the boundary right
             // after them - the next instruction runs first (i486 PRM 1992, STI,
             // 486prm.txt lines 33646-33649; section 9.3, lines 10087-10091). The flag
-            // lives for exactly one boundary, so it is read and cleared here. Until
-            // 2026-11-09 it was set on every SS load and never read (tests
+            // lives for exactly one boundary, so it is read and cleared here (tests
             // InterruptShadowTests). NMI is held off too: section 9.3 says
             // "interrupts" without excepting NMI.
             // Both go through RaiseExternalInterrupt so a
@@ -1546,14 +1544,12 @@ namespace RetroCore.CPU.Intelx86
                         // FS: override — 80386+ only. On 8086/8088/80186/80286,
                         // 0x64 is an UNDEFINED opcode (no prefix meaning). Fall
                         // through to dispatch where Primary[0x64] is OpInvalid.
-                        // RCA 2026-05-18: when these prefixes were accepted
-                        // unconditionally, SST/8088 failed on
-                        // opcode group "64" (1/200 pass) because the byte was
-                        // swallowed as a prefix instead of raising as invalid.
+                        // SingleStepTests/8088, opcode group "64", checks that
+                        // the byte is not swallowed as a prefix there.
                         if (_level >= CpuLevel.Intel80386) { s.SegmentOverride = 4; continue; }
                         break;
                     case 0x65:
-                        // GS: override — 80386+ only (see 0x64 RCA above).
+                        // GS: override — 80386+ only (see 0x64 above).
                         if (_level >= CpuLevel.Intel80386) { s.SegmentOverride = 5; continue; }
                         break;
                     case 0x66:
@@ -1567,7 +1563,7 @@ namespace RetroCore.CPU.Intelx86
                         }
                         break;
                     case 0x67:
-                        // Address-size override — 80386+ only (see 0x66 RCA above).
+                        // Address-size override — 80386+ only (see 0x66 above).
                         if (_level >= CpuLevel.Intel80386)
                         {
                             s.AddressSize = (byte)(defaultSize == 2 ? 4 : 2);
@@ -1605,8 +1601,7 @@ namespace RetroCore.CPU.Intelx86
             // whose push to the NEW stack faults) has already put SS back itself, before
             // the fault reached here (Translation.SegmentLoader.RestoreStack, called from
             // the interrupt and call-gate paths; 80386 Programmer's Reference Manual
-            // §9.1), so the old ESP pairs with the old SS. Until 2026-11-08 the new SS was
-            // kept here.
+            // §9.1), so the old ESP pairs with the old SS.
             s.ESP = s.InstructionStartEsp;
             // The other general registers and the flags go back too, to where the
             // instruction (or the current REP repetition) began, before the fault pushes
@@ -1636,7 +1631,7 @@ namespace RetroCore.CPU.Intelx86
         // (CpuState8086.RepPaused): the instruction is not finished, and the trap comes
         // when it is. The 80386 PRM's single-step section (386INTEL.PT1 lines 10367-10374)
         // speaks of the end of an instruction only and says nothing about repetitions;
-        // this keeps the trap after the whole instruction, as before 2026-11-20.
+        // this keeps the trap after the whole instruction.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void DeliverSingleStep(ref CpuState8086 s, byte opcode)
         {

@@ -10,18 +10,18 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-2 (2026-05-18) — verifies that the Phase B stubs for
+    /// Verifies that the earlier stubs for
     /// SGDT / SIDT / LGDT / LIDT / SMSW / LMSW / CLTS / LLDT / LTR /
     /// MOV r,CR / MOV CR,r / MOV r,DR / MOV DR,r now actually load and
     /// store the new CpuState protected-mode fields (rather than the
-    /// log+discard / hardcoded-return-value behaviour of Phase B).
+    /// log+discard / hardcoded-return-value behaviour they had).
     /// </summary>
     /// <remarks>
     /// The pinned legacy behaviours (SLDT returning 0 when LdtrSelector
     /// is zero, STR returning the placeholder 0x08, VERR/VERW/LAR/LSL/
     /// ARPL using simplified ZF semantics) are still verified by the
     /// existing System80286Tests and X386Tests fixtures and are NOT
-    /// regressed by Phase C-2.
+    /// changed by the real storage.
     /// </remarks>
     [TestFixture]
     public class ProtectedModeStubsTests
@@ -38,7 +38,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             cpu.Registers.DS = 0x2000;
             cpu.Registers.SS = 0x3000;
             cpu.Registers.SP = 0x0100;
-            // Phase C-5 (2026-05-18): the segment-register property setters
+            // The segment-register property setters
             // above bypass SegmentLoader. Prime the shadow descriptors
             // explicitly so tests that flip CR0.PE mid-execution see a
             // consistent CsBase / DsBase / SsBase when the protected-mode
@@ -244,7 +244,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; LLDT is not recognized in Real Address Mode" (286prm.txt line 12113).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var bus = new TestBus();
             var cpu = new Cpu8086(bus, CpuLevel.Intel80286);
             cpu.Reset();
@@ -271,7 +271,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; LTR is not recognized in Real Address Mode" (286prm.txt line 12325).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var bus = new TestBus();
             var cpu = new Cpu8086(bus, CpuLevel.Intel80286);
             cpu.Reset();

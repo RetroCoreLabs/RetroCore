@@ -272,6 +272,7 @@ namespace RetroCore.Media.Catalogue.Tests
             // its ten sources.
             // Then 157: the ZX Spectrum +2 and the ZX Spectrum 16K came, each with the three sources of the
             // ZX Spectrum group.
+            // Then 163: the ZX Spectrum +2A and the ZX Spectrum +3 came, each with the same three sources.
             // The per-machine tests in each machine package pin the sources one by one.
             ShippedOnlineSources shipped = ShippedOnlineSources.LoadShipped();
             int pairs = 0;
@@ -281,7 +282,7 @@ namespace RetroCore.Media.Catalogue.Tests
             }
 
             Assert.That(shipped.GroupNames.Count, Is.EqualTo(15));
-            Assert.That(pairs, Is.EqualTo(157));
+            Assert.That(pairs, Is.EqualTo(163));
             Assert.That(ShippedOnlineSources.LoadShipped(), Is.SameAs(shipped), "read once per process");
             MediaSourceDeclaration[] dragon = shipped.ForMachine("dragon32");
             Assert.That(dragon.Length, Is.GreaterThan(0));

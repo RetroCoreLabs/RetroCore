@@ -65,9 +65,9 @@ namespace RetroCore.CPU.Intelx86.Translation
         {
             if ((cpu.CR0 & 0x1u) == 0) return false;
             // Virtual-8086 mode: the segment value is not a selector; CS loads the
-            // real-mode way (80386 PRM section 15.1.2). Until 2026-11-09 only CR0.PE was
-            // tested here, so a far JMP or CALL in DOS under Windows 3.11 enhanced mode
-            // looked the segment up as a descriptor and faulted (tests V86FarTransferTests).
+            // real-mode way (80386 PRM section 15.1.2). CR0.PE alone is not the test:
+            // a far JMP or CALL in DOS under Windows 3.11 enhanced mode must not have
+            // its segment looked up as a descriptor (tests V86FarTransferTests).
             if (cpu.Vm) return false;
             if ((selector & 0xFFFCu) == 0) return false;
 
@@ -93,8 +93,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // protection exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987,
             // 210498-005, Appendix D, item 4, page D-1). Not dispatched here, the selector falls to the check of
             // a plain code segment, which raises the #GP(selector) that the JMP and CALL pages print for every
-            // access byte not in their list ("Else GP (selector)", page B-58; page B-25). Until this was written
-            // an 80286 went through a 32-bit call gate.
+            // access byte not in their list ("Else GP (selector)", page B-58; page B-25).
             if (gateType == 0xC && cpu.Level < (byte)CpuLevel.Intel80386) return false;
             bool gate32 = gateType == 0xC;
 
@@ -161,9 +160,9 @@ namespace RetroCore.CPU.Intelx86.Translation
             // is clear, and "this fault is restartable. If the exception handler loads the
             // segment and returns, the interrupted program resumes execution"; the JMP pseudo-code
             // for a call gate, after the code and DPL checks, has "Code segment must be present
-            // ELSE #NP(CS selector)" (486prm.txt line 29973). Until 2026-11-10 this case raised
-            // #GP, so a guest that marks code segments not present and loads them in its #NP
-            // handler saw a general-protection fault instead.
+            // ELSE #NP(CS selector)" (486prm.txt line 29973). A guest that marks code
+            // segments not present and loads them in its #NP handler depends on
+            // this being #NP and not #GP.
             if (!targetDesc.Present)
             {
                 Logger.Log(
@@ -206,10 +205,10 @@ namespace RetroCore.CPU.Intelx86.Translation
             // item. i486 PRM 1992 section 24.1: the B bit of the stack segment "specifies the
             // size of stack pointer (the 32-bit ESP register or the 16-bit SP register) used by
             // the processor for implicit stack references" (486prm.txt lines 21503-21505), and
-            // section 24.3 names CALL among them (lines 21575-21578). Until 2026-11-10 a 32-bit
-            // gate read at SS:ESP, so 16-bit OS/2 code whose ESP upper half was not zero
+            // section 24.3 names CALL among them (lines 21575-21578). If a 32-bit
+            // gate read at SS:ESP, 16-bit OS/2 code whose ESP upper half is not zero
             // (DOSCALL1 calling the kernel through a 32-bit gate with ESP = 00020FF0 and a
-            // 1AEF-byte stack) handed the kernel four doublewords from past its stack.
+            // 1AEF-byte stack) would hand the kernel four doublewords from past its stack.
             bool oldStack32 = Instructions.Instructions.StackBig(in cpu);
             uint oldTop = oldStack32 ? cpu.ESP : cpu.SP;
 

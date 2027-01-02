@@ -24,7 +24,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// applied to a 32-bit stack too. Windows 3.11 in 386 enhanced mode ran POPAD at
     /// 0028:80006D16 with ESP = 80010D50; ESP came out as 00000D70 instead of 80010D70, the
     /// IRET that followed read its frame from the wrong place, raised a general protection
-    /// fault and Windows went back to DOS (traced 2026-11-09).</para>
+    /// fault and Windows went back to DOS (traced).</para>
     /// </remarks>
     [TestFixture]
     public class PopadBigStackTests

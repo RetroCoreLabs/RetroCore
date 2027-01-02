@@ -19,7 +19,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <para>With 32-bit addressing the effective address is 32 bits wide (80386 Programmer's
     /// Reference Manual, chapter 17, the 32-bit addressing forms of the ModR/M byte); nothing
     /// in the LGDT/LIDT, SGDT/SIDT, BOUND or INVLPG pages narrows it.</para>
-    /// <para>Found 2026-11-06 on Slackware 3.3 (Linux 2.0.30): its head.S runs
+    /// <para>Found on Slackware 3.3 (Linux 2.0.30): its head.S runs
     /// <c>lgdt 0x106862</c> (bytes 0F 01 15 62 68 10 00) right after turning paging on. The
     /// emulator read the six bytes at offset 0x6862 instead, loaded a GDTR of E9B5A13C/D4C6 in
     /// place of C0106870/203F, and the far jump that follows shut the CPU down. The same
@@ -101,8 +101,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
                 0xA1, 0x00, 0x20, 0x01, 0x00,
             };
             // On a 486: the 386 has no INVLPG ("This instruction is not supported on Intel386
-            // processors", i486 PRM 1992, INVLPG, 486prm.txt lines 29271-29300). Until
-            // 2026-11-10 this test ran it on a 386.
+            // processors", i486 PRM 1992, INVLPG, 486prm.txt lines 29271-29300). Earlier
+            // this test ran it on a 386.
             var (cpu, bus) = MakeFlat32(CpuLevel.Intel80486, 0x90);
             Splat(bus, 0x00012100u, code);
             Splat(bus, 0x00040100u, code);

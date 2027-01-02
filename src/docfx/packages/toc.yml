@@ -633,5 +633,7 @@
     href: ../../docs/Debugging_With_VS_Code.md
   - name: Controlling RetroCore through MCP
     href: ../../docs/MCP.md
+  - name: Filtering the bus monitor
+    href: ../../docs/Bus_Filter.md
   - name: Ethernet networking
     href: ../../docs/Ethernet_Networking_Guide.md

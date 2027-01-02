@@ -100,12 +100,57 @@ says so when the set changes.
 | `bus_list` | | The machine's buses, and whether each is being recorded |
 | `bus_trace_on` | `bus`, `filter`, `ring` (65536), `mode` | Starts recording. `mode` is `first` (stop when full) or `newest` (keep the latest) |
 | `bus_trace_off` | `bus` | Stops recording; what was recorded stays |
-| `bus_trace_filter` | `bus`, `filter` | Changes what is recorded |
-| `bus_trace_dump` | `bus`, `count` (100), `last`, `since`, `raw` | Shows the records in words. Bus `all` puts every bus and the processor trace in one list, in order |
+| `bus_trace_filter` | `bus`, `filter` | Changes what is recorded. A minus sign in front of a term leaves those events out |
+| `bus_trace_dump` | `bus`, `count` (100), `last`, `since`, `raw`, `show` | Shows the records in words. Bus `all` puts every bus and the processor trace in one list, in order |
 | `bus_trace_clear` | `bus` | Forgets the records |
 | `bus_trace_mark` | `text` | Puts a note among the records, to find a moment again |
-| `bus_read` | `bus`, `after`, `count` (200), `json` | The records after one you know, to follow a bus as it runs |
+| `bus_read` | `bus`, `after`, `count` (200), `show`, `json` | The records after one you know. Answers at once |
+| `bus_follow` | `bus`, `after`, `count` (200), `show`, `timeoutMs` (10000), `json` | The same, but when nothing new is there it waits until something comes. Call it again and again to get the events as they happen |
 | `bus_save` | `bus`, `file`, `format`, `transfers`, `replace` | Saves the records as text, CSV or JSON |
+
+### Filtering what a bus shows and records
+
+Every bus has its own filter words: `kind:`, `port:`, `device:`, `line:` and so on. A filter is
+terms with spaces between, and all must fit. Values in a term go with commas, and any may fit. A
+minus sign in front of a term leaves those events out.
+
+```text
+kind:bytes dir:in          only bytes that come from a device
+-kind:lines                everything but the line changes
+port:3F8-3FF -kind:irq     the ports 3F8 to 3FF, no interrupts
+text:"READ ERROR"          events whose words hold this text
+```
+
+The same words are used in two places. `bus_trace_filter` sets what is **recorded**: what it leaves
+out is never stored. `show` on `bus_trace_dump`, `bus_read` and `bus_follow` sets what is **given**
+of what was recorded, and changes nothing in the recording. `show` on `bus_transfers` does the same
+for the pieces of work, in words that are the same on every bus: `device:`, `channel:`,
+`result:ok,failed,note,going`, `bytes:`, `block:` and `text:"words"`.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `bus_filter_fields` | `bus`, `json` | Reads the filter a bus records with, every filter word of the bus with its values, and the saved filters |
+| `bus_filter_save` | `bus`, `name`, `filter` | Saves a filter under a name. Without `filter`, the one the bus records with |
+| `bus_filter_load` | `bus`, `name` | Records with a saved filter |
+| `bus_filter_list` | `bus`, `json` | The saved filters |
+| `bus_filter_delete` | `bus`, `name` | Takes a saved filter away |
+
+[Filtering the bus monitor](Bus_Filter.md) has the words of every bus and pictures of the window.
+
+A saved filter is for a kind of bus: one saved on the IEC bus of a Commodore 64 is there on a
+Commodore 128 too. Give `@name` as `show` to look through a saved filter. The Bus Activity window
+shows the same saved filters.
+
+To follow a bus as the machine runs, switch its recording on and call `bus_follow` in a loop:
+
+```text
+bus_trace_on  {"bus": "iec"}
+bus_follow    {"bus": "iec", "show": "kind:bytes", "json": true}
+bus_follow    {"bus": "iec", "show": "kind:bytes", "json": true, "after": 1234}
+```
+
+Each answer holds `after`, the number to give in the next call. The server answers a call and
+cannot send by itself, so this is how a stream is read.
 
 ### Waiting and stopping on a bus event
 
@@ -116,13 +161,14 @@ says so when the set changes.
 | `bus_stop_list` | `json` | The events that stop the machine, and how often each came |
 | `bus_stop_clear` | `number` | Takes one away, or all |
 
-The bus must be recording for these. The longest wait for `bus_wait` and `console_wait` is 600000 ms, ten minutes.
+The bus must be recording for these. The longest wait for `bus_wait`, `bus_follow` and `console_wait` is 600000 ms, ten minutes.
+An event can also be written in the filter words of the bus: `kind:irq -irq:5` on an ISA bus.
 
 ### The Commodore serial bus
 
 | Tool | Arguments | What it does |
 |---|---|---|
-| `bus_transfers` | `bus`, `count` (20), `errors`, `json` | Each LOAD, SAVE, directory and disk command with its result. Start here when a LOAD fails |
+| `bus_transfers` | `bus`, `count` (20), `errors`, `show`, `json` | Each LOAD, SAVE, directory and disk command with its result. Start here when a LOAD fails |
 | `bus_transfer` | `bus`, `number`, `bytes`, `json` | One of them step by step, with its data if you ask |
 | `bus_lines` | `bus`, `json` | Which lines are low now, and which device holds them |
 | `iec_state` | `device`, `json` | Each device: its disk, and for a drive with its real ROM the head, motor and lights |

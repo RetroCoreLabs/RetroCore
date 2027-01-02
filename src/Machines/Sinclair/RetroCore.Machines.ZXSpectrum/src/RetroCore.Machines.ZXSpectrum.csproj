@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Sinclair\src\RetroCore.Chips.Sinclair.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Nec\src\RetroCore.Chips.Nec.csproj" />
     <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
   </ItemGroup>

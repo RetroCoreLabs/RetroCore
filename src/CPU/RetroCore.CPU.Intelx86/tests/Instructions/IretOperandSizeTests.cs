@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// "IF OperandSize = 32 (* Instruction = IRETD *)" (486prm.txt lines 29334 and 29343) and,
     /// in protected mode, "IF OperandSize=32 THEN Third word on stack must be within stack
     /// limits" (STACK-RETURN). OperandSize is the code segment's default flipped by a 66
-    /// prefix. Until 2026-11-10 the core took a 32-bit frame whenever the code segment was
+    /// prefix. Earlier the core took a 32-bit frame whenever the code segment was
     /// 32-bit, so 66 CF there popped dwords.
     /// </remarks>
     [TestFixture]

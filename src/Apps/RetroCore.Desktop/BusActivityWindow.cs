@@ -239,14 +239,53 @@ namespace RetroCore.Desktop
         public void SetFilter(BusTransferFilter filter, string find)
         {
             BusStoryArea? lists = Page?.Lists;
-            if (lists == null)
+            if (lists == null || lists.IsRecordsOnly)
             {
-                _error.Show(Page == null ? "No machine is running, so there is nothing to choose from." : "The memory has no transfers to choose from. Choose another bus first.");
+                _error.Show(lists == null ? "No machine is running, so there is nothing to choose from." : "The memory has no transfers to choose from. Choose another bus first.");
                 return;
             }
             lists.Filter = filter;
             lists.Find = find;
             RefreshNow();
+        }
+
+        /// <summary>
+        /// Shows the records of the page in front through a filter, in the filter words of its bus.
+        /// </summary>
+        /// <param name="text">The filter; empty to show every record.</param>
+        /// <returns>False when no page is in front.</returns>
+        public bool SetRecordsFilter(string text)
+        {
+            BusStoryArea? lists = Page?.Lists;
+            if (lists == null)
+            {
+                _error.Show("No machine is running, so there is nothing to filter.");
+                return false;
+            }
+            lists.ShowRecords = true;
+            lists.RecordsFilter.Text = text;
+            RefreshNow();
+            return true;
+        }
+
+        /// <summary>
+        /// Shows the story of the page in front through a filter, in the words for transfers
+        /// (<see cref="BusTransferShown"/>).
+        /// </summary>
+        /// <param name="text">The filter; empty to show every transfer.</param>
+        /// <returns>False when the page in front has no story: no machine, or the memory, which tells no transfers.</returns>
+        public bool SetStoryFilter(string text)
+        {
+            BusStoryArea? lists = Page?.Lists;
+            if (lists == null || lists.IsRecordsOnly)
+            {
+                _error.Show(lists == null ? "No machine is running, so there is nothing to filter." : "The memory tells no transfers, so it has no story. Choose another bus, or all buses.");
+                return false;
+            }
+            lists.ShowRecords = false;
+            lists.StoryFilter.Text = text;
+            RefreshNow();
+            return true;
         }
 
         /// <summary>Does what a command ui.bus.* asks.</summary>
@@ -540,7 +579,11 @@ namespace RetroCore.Desktop
                 + ", device: " + (filter.Device < 0 ? "all" : filter.Device.ToString(CultureInfo.InvariantCulture))
                 + ", channel: " + (filter.Channel < 0 ? "all" : filter.Channel.ToString(CultureInfo.InvariantCulture))
                 + (filter.ErrorsOnly ? ", errors only" : string.Empty) + ", bytes: " + (lists.Detail.BytesPanel.ShowCommands ? "commands" : "data")
-                + (lists.Find.Length > 0 ? ", find: " + lists.Find : string.Empty);
+                + (lists.Find.Length > 0 ? ", find: " + lists.Find : string.Empty)
+                + (lists.StoryFilter.Text.Length > 0 ? ", story filter: " + lists.StoryFilter.Text : string.Empty)
+                + (lists.StoryFilter.ErrorText.Length > 0 ? ", STORY FILTER REFUSED: " + lists.StoryFilter.ErrorText : string.Empty)
+                + (lists.RecordsFilter.Text.Length > 0 ? ", records filter: " + lists.RecordsFilter.Text : string.Empty)
+                + (lists.RecordsFilter.ErrorText.Length > 0 ? ", FILTER REFUSED: " + lists.RecordsFilter.ErrorText : string.Empty);
         }
 
         // ── What the user does ──

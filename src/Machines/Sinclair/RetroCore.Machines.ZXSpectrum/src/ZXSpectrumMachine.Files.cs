@@ -38,7 +38,17 @@ namespace RetroCore.Machines.ZXSpectrum
         // Spectrum128_48Basic_LeavesPagingAt30).
         private const byte Port7FFDIn48KMode = 0x30;
 
+        // The value port $1FFD of a +2A or a +3 gets when a saved game of a machine without that port is loaded: bit 2
+        // set, so bit 4 of $7FFD picks between ROM 2 and ROM 3, and ROM 3 is the 48 BASIC that such a game expects
+        // where a 48K has its one ROM and a 128 its ROM 1. It is the value the +3 itself has in the port after
+        // "48 BASIC" was chosen in its menu (measured, see the test WithItsRoms_48BasicOfTheMenu_LeavesThePagingPortsAt).
+        private const byte Port1FFDWithoutIt = 0x04;
+
+        // Bits 3 and 4 of port $1FFD, the disk motor and the printer strobe: they are no paging.
+        private const byte Port1FFDNoPagingBits = 0x18;
+
         private const ushort PagingPort = 0x7FFD;
+        private const ushort SecondPagingPort = 0x1FFD;
         private const ushort SoundSelectPort = 0xFFFD;
         private const ushort SoundDataPort = 0xBFFD;
         private const uint TopBankAddress = 0xC000;
@@ -320,8 +330,9 @@ namespace RetroCore.Machines.ZXSpectrum
         /// Takes the state of the machine as a saved game holds it.
         /// </summary>
         /// <returns>
-        /// Processor, memory, paging, border and, on the 128 and the +2, the sound chip. The state names the model:
-        /// 16K, 48K (also for the Spectrum+), 128 or +2.
+        /// Processor, memory, paging, border and, from the 128 on, the sound chip. The state names the model:
+        /// 16K, 48K (also for the Spectrum+), 128, +2, +2A or +3. The disk controller of the +3 and the disks in its
+        /// drives are not in it.
         /// </returns>
         public SpectrumSnapshot CaptureState()
         {
@@ -358,12 +369,21 @@ namespace RetroCore.Machines.ZXSpectrum
                 byte last = _paging.LastValue;
                 state.Port7FFD = last;
                 _paging.Reset();
+                if (_paging3 != null)
+                {
+                    // A +2A or a +3: the usual memory map for the reading, so that $C000 is the bank $7FFD picks.
+                    // The motor and strobe bits of $1FFD stay as they are.
+                    state.Port1FFD = _paging3.LastValue;
+                    state.DiskDrives = _secondDrive ? 2 : 1;
+                    _bus.WriteIO(SecondPagingPort, (byte)(state.Port1FFD & Port1FFDNoPagingBits));
+                }
                 for (int bank = 0; bank < SpectrumSnapshot.BankCount; bank++)
                 {
                     _bus.WriteIO(PagingPort, (byte)((last & 0x18) | bank));
                     ReadBank(TopBankAddress, state.Bank(bank));
                 }
                 _paging.Reset();
+                if (_paging3 != null) _bus.WriteIO(SecondPagingPort, state.Port1FFD);
                 _bus.WriteIO(PagingPort, last);
             }
             else if (state.Is16K)
@@ -401,9 +421,9 @@ namespace RetroCore.Machines.ZXSpectrum
         public string? WhyNotRestorable(SpectrumSnapshot state)
         {
             ArgumentNullException.ThrowIfNull(state);
-            if (state.HasPaging && _paging == null)
+            if ((state.HasPaging && _paging == null) || (state.HasPlus3Paging && _paging3 == null))
             {
-                string made = state.Model == SpectrumSnapshotModel.SpectrumPlus2 ? "ZX Spectrum +2" : "ZX Spectrum 128";
+                string made = ModelName(state.Model);
                 return "The file is a saved game of a " + made + ", and this machine is a " + _config.DisplayName
                     + ". Start the " + made + " and open the file there.";
             }
@@ -416,6 +436,20 @@ namespace RetroCore.Machines.ZXSpectrum
             return null;
         }
 
+        // The name of the machine a saved game was made on, for a message.
+        private static string ModelName(SpectrumSnapshotModel model)
+        {
+            switch (model)
+            {
+                case SpectrumSnapshotModel.Spectrum16K: return "ZX Spectrum 16K";
+                case SpectrumSnapshotModel.Spectrum48K: return "ZX Spectrum 48K";
+                case SpectrumSnapshotModel.SpectrumPlus2: return "ZX Spectrum +2";
+                case SpectrumSnapshotModel.SpectrumPlus2A: return "ZX Spectrum +2A";
+                case SpectrumSnapshotModel.SpectrumPlus3: return "ZX Spectrum +3";
+                default: return "ZX Spectrum 128";
+            }
+        }
+
         // The model a saved game of this machine names. The Spectrum+ is a 48K in every file format.
         private SpectrumSnapshotModel SnapshotModel()
         {
@@ -423,6 +457,8 @@ namespace RetroCore.Machines.ZXSpectrum
             {
                 case ZXSpectrumVariant.Spectrum16K: return SpectrumSnapshotModel.Spectrum16K;
                 case ZXSpectrumVariant.SpectrumPlus2: return SpectrumSnapshotModel.SpectrumPlus2;
+                case ZXSpectrumVariant.SpectrumPlus2A: return SpectrumSnapshotModel.SpectrumPlus2A;
+                case ZXSpectrumVariant.SpectrumPlus3: return SpectrumSnapshotModel.SpectrumPlus3;
                 default: return _paging != null ? SpectrumSnapshotModel.Spectrum128K : SpectrumSnapshotModel.Spectrum48K;
             }
         }
@@ -470,6 +506,13 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <para><b>A 128 game in the +2, and a +2 game in the 128</b></para>
         /// Loaded as it is: memory, paging port and sound chip are the same in both. The ROMs are not in the file, so
         /// a game that stood in a ROM routine goes on in the ROM of the machine it is loaded into.
+        /// <para><b>The +2A and the +3</b></para>
+        /// A game of a +2A loads into a +3 and the other way round as it is: memory, both paging ports, sound chip and
+        /// ROMs are the same. A game of a +2A or a +3 does not load into a machine without port <c>$1FFD</c>. A game
+        /// of a 16K, a 48K, a 128 or a +2 loads into a +2A or a +3 with port <c>$1FFD</c> set so that bit 4 of
+        /// <c>$7FFD</c> picks between +3DOS and 48 BASIC: a game of a 128 or a +2 then has the 48 BASIC ROM where it
+        /// expects ROM 1, and +3DOS where it expects the editor ROM of its own machine, which is not in a +3.
+        /// The disk controller is not in a saved game: it is left as it is, and so are the disks in the drives.
         /// <para><b>Not loaded</b></para>
         /// The values of an AY sound chip on a machine without one, and an add-on that the reader left out
         /// (<see cref="SpectrumSnapshot.DroppedAddOn"/>): <see cref="WhatIsDropped"/> says so in words.
@@ -492,12 +535,19 @@ namespace RetroCore.Machines.ZXSpectrum
             {
                 // The lock of the paging port can only be taken off by a reset of the port.
                 _paging.Reset();
+                if (_paging3 != null)
+                {
+                    // The usual memory map while the banks are written at $C000; the motor bit stays as it is.
+                    _bus.WriteIO(SecondPagingPort, (byte)(_paging3.LastValue & Port1FFDNoPagingBits));
+                }
                 for (int bank = 0; bank < SpectrumSnapshot.BankCount; bank++)
                 {
                     if (!state.HasBank(bank)) continue;
                     _bus.WriteIO(PagingPort, (byte)bank);
                     WriteBank(TopBankAddress, state.Bank(bank));
                 }
+                // $1FFD before $7FFD: the second one may lock the paging, and then the first would not take.
+                if (_paging3 != null) _bus.WriteIO(SecondPagingPort, state.HasPlus3Paging ? state.Port1FFD : Port1FFDWithoutIt);
                 _bus.WriteIO(PagingPort, state.HasPaging ? state.Port7FFD : Port7FFDIn48KMode);
             }
             else if (state.Is16K)

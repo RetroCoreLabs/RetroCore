@@ -12,7 +12,6 @@ using Insn = RetroCore.CPU.Intelx86.Instructions.Instructions;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 6 of the 286/386/486 mode-handling fix (docs/protected-mode.md).
     /// Validates virtual-8086 mode: entry via a 32-bit IRET at CPL 0 with VM = 1
     /// (real-mode-style segment bases, CPL pinned to 3), and the exit path where
     /// an interrupt taken in V86 is delivered to the CPL-0 monitor with the
@@ -125,7 +124,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             bus.Memory[gate + 2] = 0x08; bus.Memory[gate + 3] = 0x00;   // selector 0x08
             // P, DPL3, 32-bit int gate. A software INT from virtual-8086 mode (CPL 3) needs a
             // gate of privilege 3: "IF gate descriptor DPL < CPL THEN #GP" (i486 PRM 1992,
-            // 486prm.txt lines 28993-28996). Until 2026-11-10 this used DPL 0, which the core
+            // 486prm.txt lines 28993-28996). Earlier this used DPL 0, which the core
             // wrongly let through.
             bus.Memory[gate + 5] = 0xEE;
             bus.Memory[gate + 6] = 0x00; bus.Memory[gate + 7] = 0x00;
@@ -154,7 +153,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // EFLAGS unpack sets VM, and SegmentLoader then installs real-mode
             // bases for the loaded segments (80386 PRM section 15.3.1: VM is
             // updated before the segment registers are loaded). Here it is an
-            // emergent property of the Phase 1 EFLAGS unpack + Phase 6 V86
+            // emergent property of the EFLAGS unpack + the V86
             // segment routing.
             var (cpu, bus) = MakePm();
             ref var s = ref cpu.Registers.State;
@@ -232,7 +231,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             uint gate = IdtBase + 0x21u * 8u;
             bus.Memory[gate + 0] = 0x34; bus.Memory[gate + 1] = 0x12;
             // A privilege 3 gate: from CPL 3 a privilege 0 gate is #GP (486prm.txt lines
-            // 28993-28996). Until 2026-11-10 this used 0x8E (DPL 0).
+            // 28993-28996). Earlier this used 0x8E (DPL 0).
             bus.Memory[gate + 2] = 0x08; bus.Memory[gate + 5] = 0xEE;
 
             Insn.RaiseSoftwareInterrupt(ref s, 0x21);

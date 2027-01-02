@@ -210,6 +210,104 @@ namespace RetroCore.Desktop.Tests.Avalonia
             });
         }
 
+        /// <summary>
+        /// The filter of the Bus Activity window on a Commodore 64 that reads a directory and loads: the records
+        /// shown through a filter, the menus that make one, the story without what went well, and the memory.
+        /// Writes the film bus-filter.gif and the still pictures of the guide "Filtering the bus monitor".
+        /// </summary>
+        /// <returns>The running test.</returns>
+        [AvaloniaTest]
+        [Explicit("Makes a film and pictures; needs the ROM files of the Commodore 64.")]
+        public async Task BusFilter()
+        {
+            WindowFilm film = new WindowFilm(WindowHeight);
+            await Run("c64", typeof(RetroCore.Machines.C64.C64Machine), async (host, folder) =>
+            {
+                string stills = Path.Combine(folder, "bus-filter");
+                Directory.CreateDirectory(stills);
+                Command(host, "machine.start c64");
+                await PumpFor(4000);
+                string disk = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetDataRoot(), "demo.d64");
+                MakeDisk(disk);
+                Command(host, "machine.mount drive \"" + disk + "\" --unit 0 --keep=false");
+                Command(host, "machine.iec.mode bitlevel");
+                Command(host, "bus.trace on iec");
+                BusActivityWindow window = OpenBus(host, "iec", out BusPage page);
+                BusStoryArea area = page.Area;
+                await PumpFor(400);
+                Command(host, "kb.queue LOAD\"NOTHING\",8\r");
+                await Until(() => window.StatusText.Contains("1 problem", StringComparison.Ordinal), "the LOAD failed");
+                Command(host, "kb.queue LOAD\"$\",8\r");
+                await Until(() => FindLine(page, "Directory") == 0 && !Running(page), "the directory is read");
+                await PumpFor(500);
+
+                // The records: everything, then through a filter.
+                area.ShowRecords = true;
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "Records: every line change and every byte. Too much to read", 3000, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "records-all.png"));
+                area.RecordsFilter.OpenAddMenu();
+                await PumpFor(500);
+                await film.Scene(window, "Bus filter", "Add: every word of this bus, to show only or to hide", 2600, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "add-menu.png"));
+                area.RecordsFilter.CloseMenu();
+                area.RecordsFilter.Add("kind:bytes");
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "kind:bytes shows only the bytes that went over the cable", 3200, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "records-bytes.png"));
+                area.OpenRecordMenu(0);
+                await PumpFor(500);
+                await film.Scene(window, "Bus filter", "Right-click a record: show only, or hide, what it holds", 3000, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "right-click.png"));
+                area.CloseLineMenu();
+                area.RecordsFilter.Add("dir:in");
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "kind:bytes dir:in: only what the drive sent", 3000, 2);
+                area.RecordsFilter.Text = "-kind:lines -command:listen,unlisten";
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "A minus sign hides: no line changes, no LISTEN and UNLISTEN", 3200, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "records-hide.png"));
+                Assert.That(area.RecordsFilter.SaveAs("no-lines"), Is.True, area.RecordsFilter.ErrorText);
+                area.RecordsFilter.OpenSavedMenu();
+                await PumpFor(500);
+                await film.Scene(window, "Bus filter", "Saved: keep a filter under a name, for every machine with this bus", 2800, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "saved-menu.png"));
+                area.RecordsFilter.CloseMenu();
+                area.RecordsFilter.Text = "port:3F8";
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "A word this bus does not have: it says which words there are", 3000, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "refused.png"));
+                area.RecordsFilter.Text = string.Empty;
+
+                // The story: one line for each piece of work.
+                area.ShowRecords = false;
+                Command(host, "kb.queue LOAD\"DEMO\",8\r");
+                await Until(() => FindLine(page, "DEMO") == 0 && !Running(page), "the program is loaded", 120);
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "The story: one line for each LOAD. It has a filter too", 2800, 2);
+                area.StoryFilter.Text = "-result:ok";
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "-result:ok hides what went well: the problem is left", 3200, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "story-problems.png"));
+                area.StoryFilter.Text = string.Empty;
+
+                // The memory: its records under the picture.
+                Command(host, "bus.trace on memory --mode newest");
+                Assert.That(window.SelectBus("memory"), Is.True, "a page for the memory");
+                await PumpFor(1500);
+                await film.Scene(window, "Bus filter", "The memory: every access, under the picture", 2600, 2);
+                // The KERNAL counts its clock in the bytes A0 to A2 (hex) sixty times a second, so there is always something to see.
+                Assert.That(window.SetRecordsFilter("kind:write addr:A0-A2"), Is.True);
+                await Until(() => window.Page!.Lists!.Records.Count > 3, "writes to the clock are listed");
+                await PumpFor(600);
+                await film.Scene(window, "Bus filter", "kind:write addr:A0-A2: who writes to these three bytes, and what", 3400, 2);
+                WindowFilm.Still(window, Path.Combine(stills, "memory.png"));
+                Command(host, "bus.trace off memory");
+                window.Close();
+                film.Save(Path.Combine(folder, "bus-filter.gif"));
+            });
+        }
+
         private static BusActivityWindow OpenBus(RetroCoreHost host, string bus, out BusPage page)
         {
             BusActivityWindow window = new BusActivityWindow(host.Engine, host.TryRunCommand) { Width = WindowFilm.Width / Small, Height = WindowHeight / Small };

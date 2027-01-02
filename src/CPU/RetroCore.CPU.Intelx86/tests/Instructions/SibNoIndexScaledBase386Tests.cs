@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// The 80386 Programmer's Reference Manual (1986), Table 17-4 on page 245, lists the
     /// index=100 rows as "none" for every scale and is silent on what the scale does. The
     /// SingleStepTests/80386 corpus, recorded from a real 80386EX, shows base * scale in every
-    /// such case (6402 memory cases and 56 LEA cases in the 0x67 files, checked 2026-11-08);
+    /// such case (6402 memory cases and 56 LEA cases in the 0x67 files);
     /// the corpus notes say "the scale factor is applied to the base register in the absence of
     /// an index register". The first test is case 670FA3 #150 of that corpus, byte for byte.
     /// </remarks>

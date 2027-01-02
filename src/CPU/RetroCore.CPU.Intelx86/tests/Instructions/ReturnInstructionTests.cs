@@ -26,8 +26,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// last line, so the result does not depend on how its "or" is read.</para>
     /// <para>Each test starts at ring 0 with a 32-bit code segment (08) and stack (10) and
     /// returns to ring 3: code 23 (GDT 20h, DPL 3) and stack 2B (GDT 28h, DPL 3). DS = 13h
-    /// (ring 0 data, RPL 3) must be cleared; ES = 2Bh (ring 3 data) must stay. Until
-    /// 2026-11-10 neither return cleared anything.</para>
+    /// (ring 0 data, RPL 3) must be cleared; ES = 2Bh (ring 3 data) must stay. Earlier
+    /// neither return cleared anything.</para>
     /// </remarks>
     [TestFixture]
     public class ReturnInstructionTests
@@ -61,7 +61,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // "IF instruction has immediate operand THEN eSP <- eSP + imm16" (RET; the 32-bit
             // stack's B bit makes the stack pointer ESP). ESP = FFF0 pops EIP and CS to FFF8,
-            // and + 10h crosses 64 KB to 10008. Until 2026-11-10 only SP was moved, giving 0008.
+            // and + 10h crosses 64 KB to 10008. Earlier only SP was moved, giving 0008.
             var (cpu, bus) = Make(0xCA);   // retf 10h
             bus.Memory[0x5001] = 0x10;
             bus.Memory[0x5002] = 0x00;
@@ -82,7 +82,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // 8 plus the immediate offset if it exists; Load SS:eSP from stack" (i486
             // Programmer's Reference Manual (1992), 486prm.txt lines 32710-32714; the 80386
             // manual reads the same). retf 8 over two dword parameters: the outer SS:ESP is
-            // the pair after them. Until 2026-11-10 it was read from the parameters.
+            // the pair after them. Earlier it was read from the parameters.
             // The outer ESP then also moves past the caller's copy of the parameters (8000 +
             // 8): Intel's later manuals print that step ("Release parameters from calling
             // procedure's stack"), the 80386 and i486 pseudo-code do not.
@@ -139,7 +139,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // Programmer's Reference Manual (1992), 486prm.txt lines 32653-32657). Code segment
             // 30h is not present and its limit FFFh is below the return offset 2000h: the
             // presence check comes first, so the fault is #NP(30h). Windows reloads a discarded
-            // code segment from that #NP. Until 2026-11-10 the limit was checked first, a
+            // code segment from that #NP. Earlier the limit was checked first, a
             // #GP(0) came instead, and Windows 95 Setup stopped with "SUWIN caused a General
             // Protection Fault in module SETUPX.DLL at 0002:2126", a RETF 8.
             var (cpu, bus) = Make(0xCB);   // retf (32-bit)

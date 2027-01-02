@@ -704,8 +704,8 @@ namespace RetroCore.CPU.Intelx86
         /// INC/DEC, BTS/BTR/BTC, XCHG, and the 80486 XADD/CMPXCHG); LOCK on
         /// anything else — or on a register-destination form — is #UD. The
         /// 8086/8088/80186/80286 accept (and merely assert the bus lock for)
-        /// any real-mode LOCK; the 80386+ enforce the validity check (verified:
-        /// gating at 80286 regressed the 286 real-mode corpus, which does NOT
+        /// any real-mode LOCK; the 80386+ enforce the validity check (checked against
+        /// the 286 real-mode test data, which does NOT
         /// #UD an invalid LOCK). Latched by
         /// <see cref="Cpu8086"/> from its <c>CpuLevel</c> (true for 80386+).
         /// Lives in the 0xEA..0xEB gap between <see cref="FsAccess"/> and
@@ -952,9 +952,9 @@ namespace RetroCore.CPU.Intelx86
         /// (386INTEL.PT1 lines 7808-7812): "When the repeat prefix is used to repeat a string
         /// instruction, interrupts and exceptions may occur between repetitions." The machine
         /// moves its chips on by the cycles of each <see cref="Cpu8086.ExecuteOne"/> call
-        /// only, so an interrupt can only become pending BETWEEN two calls. Until 2026-11-20
-        /// every repetition ran inside one call, the chips stood still for the whole string,
-        /// and the timer interrupt waited until it was done.</para>
+        /// only, so an interrupt can only become pending BETWEEN two calls. With
+        /// every repetition inside one call the chips would stand still for the whole string,
+        /// and the timer interrupt would wait until it is done.</para>
         /// <para>One of the fields reset together (<see cref="ProgressFields"/>).</para>
         /// </remarks>
         [FieldOffset(0x4A)] public bool RepPaused;
@@ -1009,10 +1009,10 @@ namespace RetroCore.CPU.Intelx86
         /// if the exception is a fault, the processor registers are restored to the state they
         /// held before execution of the instruction began. This permits instruction
         /// restart."</para>
-        /// <para>Until 2026-11-10 only EIP and ESP were put back. An instruction that changed
-        /// a register or a flag before its memory write faulted kept the change, and the
-        /// restarted instruction computed a different result: XADD to memory had already
-        /// loaded the register, ADC to memory had already replaced CF
+        /// <para>EIP and ESP alone are not enough. An instruction that changes
+        /// a register or a flag before its memory write faults would keep the change, and the
+        /// restarted instruction would compute a different result: XADD to memory has already
+        /// loaded the register, ADC to memory has already replaced CF
         /// (FaultRestoresRegistersTests). Offsets from 0x158, in the
         /// order of <see cref="EAX"/> to <see cref="ESP"/>, so they are copied as one block.</para>
         /// </remarks>
@@ -1185,9 +1185,9 @@ namespace RetroCore.CPU.Intelx86
 
         /// <summary>
         /// Pluggable address translator. For 8086 real-mode this points at
-        /// <see cref="Translation.RealModeSegmenter"/>; for a future 80286
-        /// protected-mode follow-up it would point at a
-        /// <c>ProtectedModeSegmenter</c> consulting LDT / GDT descriptors.
+        /// <see cref="Translation.RealModeSegmenter"/>; in protected mode
+        /// it points at a
+        /// <c>ProtectedModeSegmenter</c>.
         /// Wired by <see cref="Cpu8086"/> at construction time.
         /// </summary>
         [FieldOffset(0x108)] public IAddressTranslator? Translator;
@@ -1290,8 +1290,8 @@ namespace RetroCore.CPU.Intelx86
         /// nothing. Real-mode interrupts and INT n software interrupts do
         /// NOT touch it — only CPU-raised faults.
         /// <para>
-        /// Until 2026-11-02 it also drove escalation: any fault raised while
-        /// it was 1 became #DF, and any fault at 2 shut the CPU down. Intel
+        /// It must not drive escalation (a fault raised while it is 1
+        /// becoming #DF, a fault at 2 shutting the CPU down). Intel
         /// has no such rule — a double fault is a second exception raised
         /// WHILE THE PROCESSOR IS DELIVERING the first (80386 Programmer's
         /// Reference Manual, interrupt 8; Intel SDM Vol 3A §6.15 Table 6-5),
@@ -1299,8 +1299,8 @@ namespace RetroCore.CPU.Intelx86
         /// fault inside a handler is an ordinary fault. Operating systems
         /// leave fault handlers without an IRET (task switches, a return
         /// to user mode through another path), so the count stays above
-        /// zero for good: SCO Xenix 386 and QNX 4 had an ordinary demand
-        /// page fault promoted to #DF and then to a shutdown.
+        /// zero for good: on SCO Xenix 386 and QNX 4 such a rule turns an
+        /// ordinary demand page fault into #DF and then into a shutdown.
         /// </para>
         /// </summary>
         [FieldOffset(0x132)] public byte FaultDepth;

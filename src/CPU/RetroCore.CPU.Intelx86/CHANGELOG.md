@@ -196,6 +196,15 @@ change" (Intel 386 DX Programmer's Reference Manual, 1990, section 7.1, page 7-2
 Each task switch made two new arrays of eight bytes for the descriptors it read. Tests:
 `tests/Instructions/TaskSwitchNoGarbageTests.cs`.
 
+#### A far JMP to a task clears the NT flag of the new task
+
+After a far `JMP` to a TSS or through a task gate the new task ran with the NT flag that the flags in its TSS held. The
+flag is now cleared, as the manual of each processor prints it for a jump: 80286 manual of 1987, Table 8-2, page 8-7
+("NT bit in incoming task flag word: Cleared"); 386 DX manual of 1990, Table 7-2, page 7-11, and i486 manual of 1990,
+Table 7-2, page 7-12 ("NT flag of new task: Flag is cleared."). Intel's manuals for the Pentium and later print "No
+change" there; the package has no such processor. Tests: `tests/Instructions/TaskSwitchBusyNtLinkTableTests.cs`, which
+pins every cell of that table for a jump, a `CALL` or interrupt, and `IRET`.
+
 #### MOV CR0 with PG set and PE clear is refused with #GP
 
 A value with the paging bit set and the protection bit clear was stored in CR0. `MOV CR0` now raises #GP with error

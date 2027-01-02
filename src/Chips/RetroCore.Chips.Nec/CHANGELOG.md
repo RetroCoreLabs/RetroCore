@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Added - disks that keep their ID fields, the non-DMA mode, a board with the chip alone (2027-01-02)
+
+- The uPD765 takes a disk that lists the sectors of each track with their ID fields and error bits (`InsertTrackDisk`, `IFloppyTrackDisk`): READ DATA,
+  READ DELETED DATA, WRITE DATA, WRITE DELETED DATA, READ ID and FORMAT A TRACK work on it with the status bits of NEC's data sheet. After SPECIFY with
+  ND = 1 the bytes go through the data register. `UseOwnLines` wires the chip as a board without the PC's adapter has it. Flat images and the PC
+  behave as before.
+- `RemoveDrive` takes a drive away with the disk in it, the opposite of `InstallDrive`: the unit then shows neither "ready" nor "write protected".
+
 ### Added - registers by name (2026-12-31)
 
 - The uPD765's status bytes, the command it is on, its phase and the times it was given are shown by the Chip Inspector and the chip commands. A look at

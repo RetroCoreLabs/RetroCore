@@ -177,12 +177,12 @@ namespace RetroCore.CPU.Intelx86
         /// to its first byte) and the fault is delivered once. A fault is
         /// reported before the instruction finishes; it never lets the
         /// instruction carry on (Intel SDM Vol 3A §6.5, "faults").
-        /// Measured 2026-11-03 on SCO Xenix 386: the old inline delivery
-        /// returned 0 and let a multi-byte read carry on with its next byte
-        /// AFTER the CPU had already switched to the kernel stack, so
-        /// <c>mov eax,[ebp+8]</c> faulting on its first byte made the kernel's
+        /// Why it is thrown, measured on SCO Xenix 386: a delivery that
+        /// returns 0 lets a multi-byte read carry on with its next byte
+        /// AFTER the CPU has already switched to the kernel stack, so
+        /// <c>mov eax,[ebp+8]</c> faulting on its first byte makes the kernel's
         /// fault handler fault again at kernel-SS-base + offset + 1, + 2, + 3,
-        /// and the kernel stopped with "TRAP 0000000E in SYSTEM".
+        /// and the kernel stops with "TRAP 0000000E in SYSTEM".
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void RaiseDataFault(ref CpuState8086 s, ushort offset, TranslationFault fault, bool isWrite)
@@ -222,8 +222,8 @@ namespace RetroCore.CPU.Intelx86
                 // the CS, DS, ES, FS, or GS segments; #SS(0) for an illegal address in the SS
                 // segment" (i486 PRM 1992, MOV, 486prm.txt lines 31057-31060; the same words
                 // stand on every instruction that touches memory). The REGISTER the access
-                // went through decides, as in GuardEa32. Until 2026-11-10 an SS operand past
-                // its limit raised #GP (test386.asm test 12h, MOV EAX,[SS:-1]).
+                // went through decides, as in GuardEa32: an SS operand past
+                // its limit is #SS (test386.asm test 12h, MOV EAX,[SS:-1]).
                 vector = Translation.SegmentRegisterIndex.FromSideChannel(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s)) == Translation.SegmentRegisterIndex.Ss
                     ? Instructions.Instructions.VectorStackFault
                     : Instructions.Instructions.VectorGeneralProtection;
@@ -363,7 +363,7 @@ namespace RetroCore.CPU.Intelx86
         // The bytes of a word or dword that is not in one code block, each with its own checks. A method
         // of its own for the same reason as FetchTranslated: with it copied in, the 32-bit address
         // decoder was 20 KB with a stack frame of 1352 bytes, and clearing that frame was 7 % of the
-        // host work in a game (measured 2026-12-27).
+        // host work in a game (measured).
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static uint FetchByteByByte(ref CpuState8086 s, int count)
         {
@@ -487,7 +487,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         // The write that goes with ReadPhysicalValue. Copied into its callers: a REP STOS comes here for every
-        // word, and a call of its own made the 286's memory fill 3 % dearer (host instructions, 2026-12-28).
+        // word, and a call of its own made the 286's memory fill 3 % dearer (host instructions, measured).
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void WritePhysicalValue(ref CpuState8086 s, uint physical, int space, uint count, uint value)
         {
@@ -575,7 +575,7 @@ namespace RetroCore.CPU.Intelx86
         // their own, not copied into the callers. Every instruction handler reads its operands through
         // the routines here, so whatever stands in them is in the machine code of all handlers: with
         // these paths copied in, MOV r8,r/m8 was 22 KB with a stack frame of 1640 bytes, which is cleared
-        // at each call (measured 2026-12-27).
+        // at each call (measured).
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static byte FetchTranslated(ref CpuState8086 s, IAddressTranslator t)
@@ -952,11 +952,11 @@ namespace RetroCore.CPU.Intelx86
         /// <remarks>
         /// With a 32-bit address size the offset of each byte of an operand is a 32-bit sum,
         /// so a dword at FFFD ends at 10000. The 16-bit accessors wrap the bytes past FFFF to
-        /// offset 0 of the segment, which is right only for a 16-bit address size. Before
-        /// 2026-11-18 the callers tested the first byte only: under DOS 6.22 a 32-bit-address
+        /// offset 0 of the segment, which is right only for a 16-bit address size. Testing
+        /// the first byte only is not enough: under DOS 6.22 a 32-bit-address
         /// dword copy (ECX down by one per dword, as REP MOVSD counts; the instruction bytes
-        /// were not read) with ES base 0 and EDI = 0000FFFD put its fourth byte at ES:0000 and left
-        /// linear 10000 unchanged, which corrupted a file read Quake made through that buffer.
+        /// were not read) with ES base 0 and EDI = 0000FFFD would put its fourth byte at ES:0000 and leave
+        /// linear 10000 unchanged, which corrupts a file read Quake makes through that buffer.
         /// The segment limit is checked before this (<see cref="GuardEa32"/>).
         /// </remarks>
         /// <param name="a32">True when the address size is 32 bits.</param>
@@ -1138,7 +1138,7 @@ namespace RetroCore.CPU.Intelx86
             // wrapped to the start of the segment. On the 486 an operand crossing offset
             // 65,535 is "a general-protection exception if the segment is a data segment ...
             // or a stack exception if the segment is a stack segment" (i486 PRM 1992, chapter
-            // 23 item 7, 486prm.txt lines 21240-21250; SegmentEndCrossingTests, 2026-11-09).
+            // 23 item 7, 486prm.txt lines 21240-21250; SegmentEndCrossingTests).
             // A segment whose limit reaches past FFFF does not fault here. When the segment
             // register is not known nothing is checked, as before.
             if ((s.CR0 & 0x1u) != 0)

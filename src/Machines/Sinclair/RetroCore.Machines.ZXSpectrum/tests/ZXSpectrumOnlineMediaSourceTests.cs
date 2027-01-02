@@ -55,7 +55,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
                 }
                 checkedCount++;
             }
-            Assert.That(checkedCount, Is.EqualTo(5), "the catalogue entries in this package: 48K, Spectrum+, 128, +2 and 16K");
+            Assert.That(checkedCount, Is.EqualTo(7), "the catalogue entries in this package: 48K, Spectrum+, 128, +2, +2A, +3 and 16K");
         }
 
         private static bool Declares(MediaSourceDeclaration[] sources, string siteAndRoot)

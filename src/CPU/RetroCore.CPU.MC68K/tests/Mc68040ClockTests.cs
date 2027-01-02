@@ -241,6 +241,23 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         /// <summary>
+        /// Page 10-12, note d: a MOVE16 right behind another has eight clocks more in both stages. One with another
+        /// instruction between has not.
+        /// </summary>
+        [Test]
+        public void Move16_behind_another_takes_8_clocks_more()
+        {
+            // The lead clock of "1L + 7" is hidden behind the one before, so the next one takes 7 clocks and the 8 more.
+            int one = Clocks(Words(0xF620, 0x9000));
+            const int Next = 7 + 8 + (8 * 2);
+            Assert.That(Clocks(Words(0xF620, 0x9000), Words(0xF620, 0x9000)), Is.EqualTo(one + Next), "two");
+            Assert.That(Clocks(Words(0xF620, 0x9000), Words(0xF620, 0x9000), Words(0xF620, 0x9000)), Is.EqualTo(one + (2 * Next)), "three");
+
+            int apart = Clocks(Words(0xF620, 0x9000), Words(OneClock), Words(0xF620, 0x9000));
+            Assert.That(apart, Is.EqualTo(one + 1 + 7 + (8 * 2)), "one clock between");
+        }
+
+        /// <summary>
         /// Page 10-11: a branch that is taken has 2 clocks and one that is not has 3; DBcc has 3 when it branches and 4 when
         /// not.
         /// </summary>

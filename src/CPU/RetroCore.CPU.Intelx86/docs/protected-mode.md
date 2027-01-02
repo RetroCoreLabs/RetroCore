@@ -396,9 +396,16 @@ File: `src/Translation/TaskSwitch.cs`.
 | What starts it                                   | What happens                                                        |
 |--------------------------------------------------|---------------------------------------------------------------------|
 | Far `CALL` to a TSS or through a task gate        | The new TSS is marked busy, the old TR selector is written into its back link, NT is set. |
-| Far `JMP` to a TSS or through a task gate         | The old TSS is marked not busy, the new one busy. No back link, NT not set. |
+| Far `JMP` to a TSS or through a task gate         | The old TSS is marked not busy, the new one busy. No back link. The new task runs with NT clear, whatever the flags in its TSS hold. |
 | Interrupt or fault through a task gate in the IDT | As a far `CALL`. An error code is pushed on the stack of the new task. |
 | `IRET` with NT set                               | The back link of the current TSS names the task to return to, which must be busy; the current TSS is marked not busy and NT is cleared. |
+
+The busy bit, the NT flag and the back link follow the table of the manual of
+each processor (80286 manual, Table 8-2; 80386 and i486 manuals, Table 7-2).
+For the NT flag of the new task after a far `JMP` these three manuals print
+"cleared"; Intel's manuals for the Pentium and later print "no change". The
+package has no such processor. After `IRET` the new task has the NT flag its
+TSS holds.
 
 Both TSS formats are handled: the 32-bit TSS (type `9`, busy `B`) and the
 16-bit TSS of the 80286 (type `1`, busy `3`). The state of the task that
@@ -575,10 +582,6 @@ Every task switch sets CR0.TS.
   reset leaves here. Intel's manual of 1997 gives the task register of the
   Intel486 base 0 and limit `FFFF` after a reset; the 80286 and 80386
   manuals do not give it.
-- **NT after a far `JMP` to a task.** The new task gets the NT flag that its
-  TSS holds. The 80386 and i486 manuals print "Flag is cleared" for it, the
-  Pentium manual of 1995 and Intel's manual of 1997 print "No change". Which
-  one a real 80386 or 80486 does has not been measured.
 - **The EXT bit for processor exceptions.** Not set for vector 7 on the 80286
   (two pages of the 80286 manual do not agree on it) and for no processor
   exception on the 80386 and later (their manuals have no list).

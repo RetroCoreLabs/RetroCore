@@ -19,7 +19,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// §6.10, §7.2.1), so with CR0.PG = 1 the processor's own descriptor and gate reads go
     /// through the page tables. Those reads are supervisor-level whatever the CPL
     /// (§4.6), so a page fault on one has U/S = 0 in its error code.</para>
-    /// <para>Found 2026-11-02 on SCO Xenix 386 2.3.4: right after turning paging on, the
+    /// <para>Found on SCO Xenix 386 2.3.4: right after turning paging on, the
     /// kernel loads a GDT at a paged address and far-jumps. The emulator read the
     /// descriptor from the PHYSICAL address with the same number, got a wrong one, and the
     /// machine triple-faulted. In each test below the physical page at the table's linear
@@ -104,7 +104,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         // A fault is reported BEFORE the instruction that caused it finishes, and the
         // instruction is restarted from its first byte when the handler returns (Intel
         // SDM Vol 3A §6.5). So a dword read that faults on its first byte delivers ONE
-        // #PF and touches nothing more. Found 2026-11-03 on SCO Xenix 386: the emulator
+        // #PF and touches nothing more. Found on SCO Xenix 386: the emulator
         // delivered the fault in the middle of the read and then read the other three
         // bytes with the handler's segments, which faulted three more times, nested.
 
@@ -149,7 +149,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // CPL 0, 1 and 2 are all supervisor level for paging; only CPL 3 is user
             // (Intel SDM Vol 3A §4.6), so the U/S bit of the #PF error code is 0 at CPL 1.
-            // Found 2026-11-03 on QNX 4.0, whose Proc runs at ring 1: its fault message
+            // Found on QNX 4.0, whose Proc runs at ring 1: its fault message
             // read "fault e+6" (user, write) where the processor gives e+2.
             var (cpu, bus) = MakePaged(0x8B, 0x45, 0x08);   // MOV EAX, [EBP+8]
             // Flat 32-bit ring-1 code (selector 0x21) and data (0x29) segments.

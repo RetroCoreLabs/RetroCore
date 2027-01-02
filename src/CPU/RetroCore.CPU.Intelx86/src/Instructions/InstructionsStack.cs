@@ -421,9 +421,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // decode above used ESP from before the pop, so an ESP-based address is moved by
             // exactly what the pop added to ESP. Only 32-bit addressing can use ESP as a base
             // (through the SIB byte); the 16-bit forms have no SP-based address.
-            // Seen 2026-11-06: Linux 2.0.30's printk does "pop dword [esp+0x10]" and the
-            // flags landed on the saved EBP one slot too low, so pci_init returned through a
-            // frame pointer of 0x7016 and the kernel oopsed.
+            // Seen on Linux 2.0.30: its printk does "pop dword [esp+0x10]". With the address
+            // not moved the flags land on the saved EBP one slot too low, pci_init returns
+            // through a frame pointer of 0x7016 and the kernel oopses.
             bool espBased = !m.IsRegister && m.Is32Bit && m.Sib.HasSib && m.Sib.Base == 4;
             uint espBefore = cpu.ESP;
             if (cpu.OperandSize == 4)
@@ -573,9 +573,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 cpu.EAX = PopDword(ref cpu);
                 // Only on a 16-bit stack. On a 32-bit stack (SS.B = 1) the pops above moved
                 // the whole ESP up by 32 and that is the result (80386 PRM, POPA/POPAD: ESP
-                // "is incremented"). Until 2026-11-09 this merge ran for a 32-bit stack too
-                // and replaced the top half of ESP; Windows 3.11 in 386 enhanced mode lost its
-                // stack at 0028:80006D16 and went back to DOS (tests PopadBigStackTests).
+                // "is incremented"). Run for a 32-bit stack too, this merge would
+                // replace the top half of ESP; Windows 3.11 in 386 enhanced mode then loses its
+                // stack at 0028:80006D16 and goes back to DOS (tests PopadBigStackTests).
                 if (!StackBig(in cpu))
                 {
                     cpu.ESP = (cpu.ESP & 0x0000FFFFu) | (espSlot & 0xFFFF0000u);

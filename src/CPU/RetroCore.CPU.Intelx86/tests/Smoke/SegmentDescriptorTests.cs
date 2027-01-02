@@ -12,7 +12,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Smoke
 {
     /// <summary>
-    /// Phase C-3 (2026-05-18) — unit tests for the
+    /// Unit tests for the
     /// <see cref="SegmentDescriptor"/> 8-byte parser. Verifies
     /// Base / Limit / AccessByte / Flags extraction, G-bit page
     /// expansion, type-field interpretation (code vs data vs

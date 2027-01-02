@@ -10,8 +10,8 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase B-1 (2026-05-18) — functional tests for the top-3 80386+
-    /// secondary opcodes prioritised by the Phase A audit:
+    /// Functional tests for the 80386+
+    /// secondary opcodes that programs use most:
     /// MOVZX / MOVSX / SETcc / Jcc-near. Every CPU constructed here uses
     /// <see cref="CpuLevel.Intel80386"/> so the per-instance dispatch
     /// table populates Secondary[0x80..0x9F, 0xB6, 0xB7, 0xBE, 0xBF].
@@ -199,7 +199,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.IP, Is.EqualTo(0x0008), "JL takes branch when SF != OF");
         }
 
-        // ── Phase B-3 — BT family ──────────────────────────────────────
+        // ── BT family ──────────────────────────────────────
 
         [Test]
         public void Bt_0FA3_BitSet_PicksUpCF()
@@ -453,7 +453,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.BX, Is.EqualTo(0x0010));
         }
 
-        // ── Phase B-3 — BSF / BSR ──────────────────────────────────────
+        // ── BSF / BSR ──────────────────────────────────────
 
         [Test]
         public void Bsf_0FBC_NonZeroSource_FindsLowestBit()
@@ -490,7 +490,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.AX, Is.EqualTo(14));
         }
 
-        // ── Phase B-3 — SHLD / SHRD ─────────────────────────────────────
+        // ── SHLD / SHRD ─────────────────────────────────────
 
         [Test]
         public void Shld_0FA4_Imm8_ShiftsLeft_FillsLowFromSrc()
@@ -537,7 +537,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.CF, Is.False);
         }
 
-        // ── Phase B-4 — two-operand IMUL (0x0F 0xAF) ────────────────────
+        // ── two-operand IMUL (0x0F 0xAF) ────────────────────
 
         [Test]
         public void Imul_0FAF_TwoOperand_FitsInDest_ClearsCfOf()
@@ -581,12 +581,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.OF, Is.False);
         }
 
-        // ── Phase B-5 — Group 7 (SGDT/SIDT/LGDT/LIDT/SMSW/LMSW) ────────
+        // ── Group 7 (SGDT/SIDT/LGDT/LIDT/SMSW/LMSW) ────────
         //
         // Real-mode stub semantics: SGDT/SIDT write 6 zero bytes; LGDT/LIDT
         // read 6 bytes and discard (with a Logger.Log); SMSW returns 0xFFF0;
-        // LMSW reads + discards. Phase C will replace these with real
-        // GDTR/IDTR/CR0 storage when ProtectedModeSegmenter lands.
+        // LMSW reads + discards. The real GDTR/IDTR/CR0 storage belongs to
+        // ProtectedModeSegmenter.
 
         [Test]
         public void Smsw_0F01_4_ReturnsRealModeImage()
@@ -648,7 +648,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // landed.
             for (int i = 0; i < 6; i++) bus.Memory[0x20100 + i] = 0xAA;
             cpu.ExecuteOne();
-            // Phase 0 (mode-handling fix): GDTR resets to base 0 / limit 0xFFFF
+            // GDTR resets to base 0 / limit 0xFFFF
             // (Intel SDM Vol 3A Table 9-1; undefined in the 80386 PRM). The m48 image is limit (2 bytes, LE)
             // then base (4 bytes, LE on a 386): FF FF 00 00 00 00.
             byte[] expected = { 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00 };
@@ -667,7 +667,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             cpu.Registers.BX = 0x0200;
             for (int i = 0; i < 6; i++) bus.Memory[0x20200 + i] = 0xAA;
             cpu.ExecuteOne();
-            // Phase 0 (mode-handling fix): IDTR resets to base 0 / limit 0x3FF.
+            // IDTR resets to base 0 / limit 0x3FF.
             // m48 image = limit (LE) FF 03, then base (LE) 00 00 00 00.
             byte[] expected = { 0xFF, 0x03, 0x00, 0x00, 0x00, 0x00 };
             for (int i = 0; i < 6; i++)
@@ -694,7 +694,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.IP, Is.GreaterThan(ipBefore));
         }
 
-        // ── Phase B-6 — 80486 XADD / CMPXCHG ───────────────────────────
+        // ── 80486 XADD / CMPXCHG ───────────────────────────
 
         private static (Cpu8086 cpu, TestBus bus) MakeCpu486(params byte[] code)
         {
@@ -786,7 +786,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.ZF, Is.True);
         }
 
-        // ── Phase B-7 — 80486 INVD / WBINVD / INVLPG ────────────────────
+        // ── 80486 INVD / WBINVD / INVLPG ────────────────────
 
         [Test]
         public void Invd_0F08_NoOp_IpAdvances()
@@ -819,7 +819,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.IP, Is.EqualTo(ipBefore + 3));
         }
 
-        // ── Phase B-8 — 80386 segment loads ─────────────────────────────
+        // ── 80386 segment loads ─────────────────────────────
 
         [Test]
         public void Push_0FA0_Fs_PushesFsRegister()
@@ -908,7 +908,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.SS, Is.EqualTo(0x4000));
         }
 
-        // ── Phase B-9 — 80386 MOV r, CR/DR/TR ───────────────────────────
+        // ── 80386 MOV r, CR/DR/TR ───────────────────────────
 
         [Test]
         public void MovRegFromCr0_0F20_ReturnsRealModeCr0Image()
@@ -1008,7 +1008,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.EAX, Is.EqualTo(0u));
         }
 
-        // ── Phase B-10 — 80286 cleanup (LAR/LSL/CLTS/ARPL) ──────────────
+        // ── 80286 cleanup (LAR/LSL/CLTS/ARPL) ──────────────
 
         private static (Cpu8086 cpu, TestBus bus) MakeCpu286(params byte[] code)
         {
@@ -1032,7 +1032,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; LAR is not recognized in Real Address Mode" (286prm.txt line 11916).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x02, 0xC3);   // LAR AX,BX
             cpu.Registers.BX = 0x0008;
             cpu.Registers.AX = 0xAAAA;
@@ -1049,7 +1049,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; LSL is not recognized in Real Address Mode" (286prm.txt line 12296).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x03, 0xC3);   // LSL AX,BX
             cpu.Registers.BX = 0x0008;
             cpu.Registers.AX = 0xBEEF;
@@ -1076,8 +1076,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // ARPL BX, AX — bytes: 63 C3   (mod=11 reg=000=AX rm=011=BX).
             // In real mode ARPL is not recognized: interrupt 6 (80386 PRM, ARPL,
-            // 386INTEL.PT2 lines 3103-3106; the 80286 manual says the same). Until
-            // 2026-11-09 this test expected it to run and clear ZF.
+            // 386INTEL.PT2 lines 3103-3106; the 80286 manual says the same). Earlier
+            // this test expected it to run and clear ZF.
             var (cpu, bus) = MakeCpu286(0x63, 0xC3);
             // INT 6 vector -> 0700:0040.
             bus.Memory[6 * 4 + 0] = 0x40;
@@ -1096,7 +1096,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(pushedIp, Is.EqualTo(0x0000), "the saved IP is the ARPL");
         }
 
-        // ── Phase B-11 — ICEBP + LOADALL exotica ────────────────────────
+        // ── ICEBP + LOADALL exotica ────────────────────────
 
         [Test]
         public void Icebp_F1_NoOp_IpAdvances()

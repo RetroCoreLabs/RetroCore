@@ -200,7 +200,7 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         // ================================================================
-        // CALLM/RTM must be ILLEGAL on 68040 (removed)
+        // CALLM/RTM: only the 68020 has them (MC68030 User's Manual, section 12.1.3)
         // ================================================================
 
         [Test]
@@ -209,47 +209,37 @@ namespace RetroCore.CPU.MC68K.Tests
             MockSystemBus bus = new MockSystemBus();
             MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68020);
             cpu.State.A0 = 0x2000;
-            uint pcBefore = cpu.State.PC;
             Execute(cpu, bus, 0x06D0, 0x0000); // CALLM #0,(A0)
 
-            // Should NOT illegal — stubbed but accepted
             Assert.That(cpu.State.PC, Is.Not.EqualTo(ILLEGAL_HANDLER),
                 "CALLM should be accepted on 68020");
         }
 
-        [Test]
-        public void CALLM_WorksOn68030()
+        [TestCase(CpuLevel.M68030)]
+        [TestCase(CpuLevel.M68040)]
+        [TestCase(CpuLevel.M68060)]
+        public void CALLM_IllegalAfter68020(CpuLevel level)
         {
             MockSystemBus bus = new MockSystemBus();
-            MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68030);
-            cpu.State.A0 = 0x2000;
-            Execute(cpu, bus, 0x06D0, 0x0000);
-
-            Assert.That(cpu.State.PC, Is.Not.EqualTo(ILLEGAL_HANDLER),
-                "CALLM should be accepted on 68030");
-        }
-
-        [Test]
-        public void CALLM_IllegalOn68040()
-        {
-            MockSystemBus bus = new MockSystemBus();
-            MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68040);
+            MC68KCpu cpu = CreateCpu(bus, level);
             cpu.State.A0 = 0x2000;
             Execute(cpu, bus, 0x06D0, 0x0000);
 
             Assert.That(cpu.State.PC, Is.EqualTo(ILLEGAL_HANDLER),
-                "CALLM must be illegal on 68040");
+                $"CALLM must be illegal on {level}");
         }
 
-        [Test]
-        public void RTM_IllegalOn68040()
+        [TestCase(CpuLevel.M68030)]
+        [TestCase(CpuLevel.M68040)]
+        [TestCase(CpuLevel.M68060)]
+        public void RTM_IllegalAfter68020(CpuLevel level)
         {
             MockSystemBus bus = new MockSystemBus();
-            MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68040);
+            MC68KCpu cpu = CreateCpu(bus, level);
             Execute(cpu, bus, 0x06C0); // RTM D0
 
             Assert.That(cpu.State.PC, Is.EqualTo(ILLEGAL_HANDLER),
-                "RTM must be illegal on 68040");
+                $"RTM must be illegal on {level}");
         }
 
         // ================================================================

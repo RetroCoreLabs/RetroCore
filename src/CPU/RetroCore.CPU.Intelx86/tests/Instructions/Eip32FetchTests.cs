@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// 32-bit-EIP Phase 1 (2026-09-06, pcat386-boot-plan §2) — the code-fetch
+    /// The code-fetch
     /// path must use the full 32-bit EIP in a 32-bit code segment. Before this
     /// work the fetch translated the 16-bit IP, so flat 32-bit code above
     /// 64 KB (the Bochs rombios far-jumps to 0010:000F9E5F) fetched from

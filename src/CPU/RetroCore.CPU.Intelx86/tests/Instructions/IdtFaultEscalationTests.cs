@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 2 (2026-09-06) — faults the IDT cannot deliver must not loop
+    /// Faults the IDT cannot deliver must not loop
     /// silently. MEASURED on pcat386 / pcat486 with the Bochs rombios: with
     /// IDTR limit 0 a #UD was raised 85,788 times at the same EIP because the
     /// IDT walk logged and returned, so the CPU re-executed the faulting

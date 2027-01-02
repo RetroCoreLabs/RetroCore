@@ -10,17 +10,17 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Wave 4.5b — functional tests for the 80486+ instructions CPUID
+    /// Functional tests for the 80486+ instructions CPUID
     /// (<c>0x0F 0xA2</c>) and BSWAP r32 (<c>0x0F 0xC8 + rd</c>).
     /// </summary>
     /// <remarks>
     /// <para>The CPUID tests call the handler directly instead of running <c>0F A2</c>:
-    /// since 2026-11-10 <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no
+    /// <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no
     /// CPUID instruction, and the dispatch table leaves that slot invalid (Early486Tests). The
-    /// handler is kept for the later 486 DX CPU type in
-    /// src/docs/architecture/i486dx-later-cpu-plan.md, so its answers stay pinned
+    /// handler is kept for the later 486 DX CPU type
+    /// (<see cref="CpuLevel.Intel80486DX"/>), so its answers stay pinned
     /// here.</para>
-    /// <para>Since 2026-12-26 the fixture runs twice, once on each 486 type
+    /// <para>The fixture runs twice, once on each 486 type
     /// (<see cref="CpuLevel.Intel80486"/>, the early part, and
     /// <see cref="CpuLevel.Intel80486DX"/>, the later 486 DX): every 486 instruction is the
     /// same on both. What only the later one has is in <c>Later486DxTests</c>, where CPUID is
@@ -110,7 +110,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
             // Family 4, model 1 (i486 DX) from Intel's SL Enhanced Intel486 addendum
             // (241696-002, section 5.4.1); stepping 5 is not Intel's (Instructions.
-            // CpuidVersion486DX). Until 2026-12-26 this was 0x00000400.
+            // CpuidVersion486DX). Earlier this was 0x00000400.
             Assert.That(cpu.Registers.EAX, Is.EqualTo((uint)0x00000415),
                 "CPUID Function 1 EAX must be the baseline 486DX version word.");
             Assert.That(cpu.Registers.EBX, Is.EqualTo((uint)0),

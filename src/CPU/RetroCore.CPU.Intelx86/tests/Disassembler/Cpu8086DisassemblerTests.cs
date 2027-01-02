@@ -15,7 +15,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
     /// hand-encodes one or more opcode bytes at a known linear address,
     /// drives <see cref="Intel8086Disassembler.DisassembleSingleInstruction(uint)"/>,
     /// and asserts the formatted text. Coverage spans every opcode family
-    /// wired in Phases 1-4: MOV / arithmetic / logical / shift / stack /
+    /// of the 8086: MOV / arithmetic / logical / shift / stack /
     /// control-flow / string / I/O / interrupts / flags / BCD / misc plus
     /// the five group-table dispatch paths.
     /// </summary>
@@ -30,7 +30,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
         /// <summary>
         /// A disassembler for a CPU of <paramref name="level"/>. The 80186-and-later opcodes 60-6F and
         /// the 80386 prefixes 64-67 need one: on the 8086 / 8088 the bytes 60-6F are conditional
-        /// jumps (2026-11-22; these tests used the 8086 default before the decoder honoured the level).
+        /// jumps (these tests used the 8086 default before the decoder honoured the level).
         /// </summary>
         private static Intel8086Disassembler MakeDisassemblerAt(CpuLevel level, params byte[] bytes)
         {
@@ -532,7 +532,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
         [Test]
         public void TwoByteEscape_Unknown_RendersAsDbDirective()
         {
-            // Phase B-2 (2026-05-18): the disassembler now decodes 0x0F as
+            // The disassembler now decodes 0x0F as
             // the 80286+ two-byte escape. Pick a second byte with no decoder
             // branch (0xFE) so the result falls through to the "unknown 0x0F
             // escape" path and emits db 0x0F (length=2 means the cursor still
@@ -542,7 +542,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("db 0x0F"));
         }
 
-        // ── Wave 4.5b items 5a + 6 — 32-bit register names + Imm32 ─────────
+        // ── 32-bit register names + Imm32 ─────────
         //
         // These tests pin the disassembler behavior introduced by the 0x66
         // operand-size override prefix. The decoder observes the prefix and
@@ -605,7 +605,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("mov ax, 0x5678"));
         }
 
-        // ── Phase B-2 — 0x0F two-byte escape decoders ───────────────────
+        // ── 0x0F two-byte escape decoders ───────────────────
 
         [Test]
         public void Movzx_0FB6_RendersWithRegisterDirectByteSource()
@@ -710,7 +710,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("ltr bx"));
         }
 
-        // ── Phase B-3 — BT family / BSF / BSR / SHLD / SHRD ─────────────
+        // ── BT family / BSF / BSR / SHLD / SHRD ─────────────
 
         [Test]
         public void Bt_0FA3_RegForm_RendersRmComma()
@@ -810,7 +810,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("imul ax, bx"));
         }
 
-        // ── Phase B-5 — 80286 Group 7 ───────────────────────────────────
+        // ── 80286 Group 7 ───────────────────────────────────
 
         [Test]
         public void Sgdt_0F01_0_RendersMemoryOperand()
@@ -859,7 +859,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("lmsw bx"));
         }
 
-        // ── Phase B-6 — 80486 XADD / CMPXCHG ────────────────────────────
+        // ── 80486 XADD / CMPXCHG ────────────────────────────
 
         [Test]
         public void Xadd_0FC0_Byte()
@@ -891,7 +891,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("cmpxchg bx, cx"));
         }
 
-        // ── Phase B-7 — 80486 INVD / WBINVD / INVLPG ────────────────────
+        // ── 80486 INVD / WBINVD / INVLPG ────────────────────
 
         [Test]
         public void Invd_0F08_RendersZeroOperand()
@@ -915,7 +915,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("invlpg ds:[bx]"));
         }
 
-        // ── Phase B-8 — 80386 segment loads ─────────────────────────────
+        // ── 80386 segment loads ─────────────────────────────
 
         [Test]
         public void Push_0FA0_Fs()
@@ -967,7 +967,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("lss bx, ds:[si]"));
         }
 
-        // ── Phase B-9 — 80386 MOV r, CR/DR/TR ───────────────────────────
+        // ── 80386 MOV r, CR/DR/TR ───────────────────────────
 
         /// <summary>The mod field of these instructions is ignored: 0F 20 16 has no 16-bit address after it.</summary>
         [Test]
@@ -1025,7 +1025,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("mov tr7, ebx"));
         }
 
-        // ── Phase B-10 — 80286 cleanup ──────────────────────────────────
+        // ── 80286 cleanup ──────────────────────────────────
 
         [Test]
         public void Lar_0F02_RegisterDirect()
@@ -1057,7 +1057,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("arpl bx, ax"));
         }
 
-        // ── Phase B-11 — ICEBP + LOADALL exotica ────────────────────────
+        // ── ICEBP + LOADALL exotica ────────────────────────
 
         [Test]
         public void Icebp_F1_ZeroOperand()
@@ -1080,7 +1080,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("loadall"));
         }
 
-        // ── Phase B-12 — 80186+ Primary 0x60-0x6F disasm gap closeout ──
+        // ── 80186+ Primary 0x60-0x6F ──
 
         [Test]
         public void Pusha_60()
@@ -1164,7 +1164,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("outsw"));
         }
 
-        // ── Wave 4.5b item 5b — 32-bit addressing-mode disassembly ──────
+        // ── 32-bit addressing-mode disassembly ──────
 
         [Test]
         public void AddressSizeOverride_Mov_Reg_BaseOnly_RendersEax()

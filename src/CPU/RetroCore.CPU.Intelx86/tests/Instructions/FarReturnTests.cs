@@ -12,7 +12,7 @@ using Insn = RetroCore.CPU.Intelx86.Instructions.Instructions;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 3 (mode-handling fix, Finding 3) — RETF inter-privilege (outer-ring)
+    /// RETF inter-privilege (outer-ring)
     /// return: when the popped CS RPL is less privileged than the current CPL the
     /// far RET must additionally pop the caller's SS:SP and switch to it (the
     /// ring0→ring3 service-return counterpart to call-gate entry). 80386 PRM

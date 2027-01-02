@@ -87,6 +87,17 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>Writes the window as it is drawn now to a PNG file, without the bar of the films.</summary>
+        /// <param name="window">The window.</param>
+        /// <param name="path">The PNG file.</param>
+        public static void Still(Window window, string path)
+        {
+            using WriteableBitmap? frame = window.CaptureRenderedFrame();
+            Assert.That(frame, Is.Not.Null, "the headless renderer gave no picture");
+            frame!.Save(path);
+            TestContext.Out.WriteLine("Saved " + path + ": " + frame.PixelSize.Width + " x " + frame.PixelSize.Height + ", " + new System.IO.FileInfo(path).Length + " bytes");
+        }
+
         /// <summary>Writes the film.</summary>
         /// <param name="path">The GIF file.</param>
         public void Save(string path)

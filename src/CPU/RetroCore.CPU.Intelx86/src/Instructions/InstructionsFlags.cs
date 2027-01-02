@@ -306,9 +306,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             // V86 mode with IOPL != 3 → #GP(0) (i486 PRM 1992, section 23.4, page 23-9). A fault,
             // checked before the pop: the saved CS:EIP names the POPF and the stack pointer is
-            // unchanged (i486 PRM 1992, section 9.1). Until 2026-11-09 the value was popped
-            // first, so ESP was 2 or 4 too high and EIP named the next instruction
-            // (V86TrapRestartTests).
+            // unchanged (i486 PRM 1992, section 9.1). Popping first would leave ESP 2 or 4
+            // too high (V86TrapRestartTests).
             if (cpu.Pmode && cpu.Vm && cpu.Iopl != 3)
             {
                 RaiseFaultOnInstruction(ref cpu, VectorGeneralProtection, 0);

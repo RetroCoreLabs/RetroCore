@@ -19,7 +19,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// or if the entry in the GDT is not a Local Descriptor Table; #NP(selector) if the LDT
     /// descriptor is not present". Section 9.1: for a fault "the saved contents of CS and EIP
     /// registers point to the instruction which generated the exception".</para>
-    /// <para>Until 2026-11-10 these faults saved the address of the next instruction. Found
+    /// <para>Earlier these faults saved the address of the next instruction. Found
     /// comparing the core with the manual.</para>
     /// </remarks>
     [TestFixture]

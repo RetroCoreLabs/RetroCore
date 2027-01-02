@@ -227,7 +227,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Decode
             Assert.That(m.Rm, Is.EqualTo((byte)expectedRm));
         }
 
-        // ── 32-bit addressing-mode decode (Wave 4.5a.3 — 80386+) ──────────
+        // ── 32-bit addressing-mode decode (80386+) ──────────
         //
         // The 32-bit table differs from the 16-bit table on three fronts:
         //   1. rm=4 is always a SIB indicator (when mod != 3).

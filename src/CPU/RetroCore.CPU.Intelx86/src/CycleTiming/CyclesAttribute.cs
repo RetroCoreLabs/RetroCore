@@ -54,7 +54,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
     /// On the 80386 and 80486 the loop adds none of the three (all are zero there), because
     /// those manuals print the WHOLE memory-form cost, address included, and count the
     /// instruction as already fetched (80386 PRM 17.2.2.3; i486 PRM 26.2.2.3, p. 26-11). Their
-    /// labels were copied from those manuals on 2026-11-09, each with the page line it came from
+    /// labels are copied from those manuals, each with the page line it came from
     /// in <see cref="Source"/>.
     /// </para>
     /// <para>

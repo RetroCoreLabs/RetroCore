@@ -19,10 +19,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Perf
     /// <c>ref State</c> and mutates it.
     /// </summary>
     /// <remarks>
-    /// <para><b>Why this exists.</b> The Phase 7 perf-research doc and external sources
-    /// (Box64, QEMU TCG) claim function-pointer dispatch beats managed-delegate
-    /// dispatch by 5-15 %. Those numbers come from C / C++ measurements — they
-    /// are NOT necessarily transferable to C#, where the JIT may already
+    /// <para>Why this exists: in C and C++ programs a call through a function pointer
+    /// is held to be the cheapest indirect call. That is
+    /// NOT necessarily transferable to C#, where the JIT may already
     /// devirtualise <c>Delegate.Invoke</c> on a static-method-backed delegate
     /// to something very close to a function-pointer call.</para>
     ///
@@ -38,7 +37,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Perf
     /// </list></para>
     ///
     /// <para><b>Workload</b> is intentionally tiny (one <c>state.Counter++</c>) so the
-    /// dispatch cost dominates the handler cost — exactly the regime where a 5-15 %
+    /// dispatch cost dominates the handler cost — exactly the regime where a small
     /// win is measurable. A heavier handler would amortise the dispatch cost away.</para>
     /// </remarks>
     [TestFixture]

@@ -20,7 +20,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// word, selector word at +2) under a 16-bit operand size and m16:32 (offset dword,
     /// selector word at +4) under a 32-bit operand size. A 32-bit far CALL pushes CS and the
     /// return EIP as dwords. §9.1: a fault saves the CS:EIP of the instruction that faulted.</para>
-    /// <para>Found 2026-11-04 on the QNX 4.0 demo floppy: its kernel runs
+    /// <para>Found on the QNX 4.0 demo floppy: its kernel runs
     /// <c>36 FF 5A 04</c> (<c>CALL FAR [SS:EDX+4]</c>) on 00 50 00 00 F0 00. The emulator read
     /// m16:16, took selector 0000, raised #GP(0) and saved the address of the next
     /// instruction - the kernel printed "kernel fault ldt 0 fault d+0" at 00F0:0B3A, four

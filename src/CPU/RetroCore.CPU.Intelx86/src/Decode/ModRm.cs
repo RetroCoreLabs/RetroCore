@@ -308,12 +308,10 @@ namespace RetroCore.CPU.Intelx86.Decode
                 case 5: ea = cpu.DI; defaultsToSs = false; break;
                 case 6:
                     // Special case: mod=0 + rm=6 → [disp16], NOT [BP].
-                    // RCA 2026-05-17: previously this branch built the
-                    // DecodedModRm inline with cpu.DS hard-coded, ignoring
-                    // an active segment-override prefix. SingleStepTests/
-                    // 8088 failures like 'mov dh, byte [cs:5839h]' (opcode
-                    // 8A) read from DS instead of CS and returned 0. We
-                    // now consume the disp16 inline and fall through to
+                    // A segment-override prefix counts here too: SingleStepTests/
+                    // 8088 has cases like 'mov dh, byte [cs:5839h]' (opcode
+                    // 8A), which must read from CS, not DS. So the disp16
+                    // is consumed inline and the code falls through to
                     // the shared segment-override-aware resolution below;
                     // mod stays 0b00 so the post-switch displacement loop
                     // is a no-op for this case. defaultsToSs=false because
@@ -423,7 +421,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     // (taken from an 80386EX) every case with index=100 and a scale of
                     // 2, 4 or 8 reads, writes or (LEA) computes base * scale + disp,
                     // never base + disp - 6402 memory cases and all 56 LEA cases of
-                    // the 0x67-prefixed files, none the other way (checked 2026-11-08;
+                    // the 0x67-prefixed files, none the other way (checked;
                     // for example 670FA3 #150, bt [ds:esi],di with SIB E6, reads the
                     // word at DS base + ESI * 8 - 772h). The corpus notes say the same:
                     // "the scale factor is applied to the base register in the absence

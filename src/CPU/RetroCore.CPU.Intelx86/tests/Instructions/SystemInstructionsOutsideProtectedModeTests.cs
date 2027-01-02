@@ -20,7 +20,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// Mode", and Virtual 8086 Mode Exceptions, "Same exceptions as in Real Address Mode":
     /// LAR 486prm.txt line 30174, LLDT 30548-30552, LSL 30914, LTR 30948, SLDT 33522, STR 33809,
     /// VERR and VERW 34000.</para>
-    /// <para>Until 2026-11-10 group 6 (0F 00) ran in both modes (SLDT and STR stored the
+    /// <para>Earlier group 6 (0F 00) ran in both modes (SLDT and STR stored the
     /// selector, LLDT and LTR loaded one), and LAR and LSL cleared ZF and went on; their
     /// comment said the core had no way to raise interrupt 6 yet. Found comparing the core with
     /// the manual.</para>

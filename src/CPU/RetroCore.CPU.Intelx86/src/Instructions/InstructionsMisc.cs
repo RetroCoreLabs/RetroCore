@@ -124,10 +124,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <para>Intel 80386 Programmer's Reference Manual (1986), XLAT: the table base is BX
         /// when the address size is 16 bits and EBX when it is 32 bits; AL, zero-extended, is
         /// added to it. The 16-bit sum wraps at 64 KB; the 32-bit one does not.</para>
-        /// <para>Before 2026-11-05 the base was always BX. 32-bit code with its table above
-        /// 64 KB read the wrong table: QNX 4's Photon maps every picture pixel to a screen
-        /// colour with XLAT through a table at 2F388h, read F388h instead, and drew every
-        /// picture in the wrong colours (green and magenta where grey belongs).</para>
+        /// <para>32-bit code has tables above 64 KB, so the whole of EBX counts: QNX 4's
+        /// Photon maps every picture pixel to a screen colour with XLAT through a table at
+        /// 2F388h. With BX alone the table read is F388h and every picture has the wrong
+        /// colours (green and magenta where grey belongs).</para>
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost (the 80186's is whole); read from Intel's manuals, the page in Source.
@@ -224,7 +224,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // The far pointer: m16:16 (offset word, selector at +2) under a 16-bit operand size,
             // m32:16 (offset dword, selector at +4) under a 32-bit one, at a 16- or 32-bit EA
-            // (Operand.ReadFarPointer; before 2026-11-04 a 32-bit EA above 64 KB was cut to 16 bits).
+            // (Operand.ReadFarPointer; a 32-bit EA above 64 KB is used whole).
             Operand.ReadFarPointer(ref cpu, in m, out uint farOffset, out ushort farSelector);
             // Route through the segment loader so the DS shadow
             // descriptor (DsBase / DsLimit / DsAccess) stays in sync with the
@@ -265,7 +265,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // The far pointer: m16:16 (offset word, selector at +2) under a 16-bit operand size,
             // m32:16 (offset dword, selector at +4) under a 32-bit one, at a 16- or 32-bit EA
-            // (Operand.ReadFarPointer; before 2026-11-04 a 32-bit EA above 64 KB was cut to 16 bits).
+            // (Operand.ReadFarPointer; a 32-bit EA above 64 KB is used whole).
             Operand.ReadFarPointer(ref cpu, in m, out uint farOffset, out ushort farSelector);
             Operand.WriteSeg(ref cpu, 0, farSelector);
             // The segment register is loaded FIRST: a load that faults throws, so the
@@ -394,9 +394,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// the EM bit of CR0 is set", or "an ESC instruction and the TS bit of CR0 is set").
         /// EM = 1 is how a system with no coprocessor emulates one in software: every ESC
         /// traps to the emulator, which reads the instruction at the saved CS:IP.</para>
-        /// <para>Before 2026-11-02 ESC was skipped on every CPU, whatever CR0 said. QNX 4
-        /// runs with EM = 1 and its floating-point code ran as if every ESC were not there;
-        /// the demo floppy triple-faulted after its loader reached 100%.</para>
+        /// <para>An ESC must never be skipped without looking at CR0: QNX 4 runs with
+        /// EM = 1, and with every ESC skipped its demo floppy triple-faults after its loader
+        /// reaches 100%.</para>
         /// <para>With EM = 0 and TS = 0 the fitted math unit runs the instruction
         /// (<see cref="MathUnit.X87Instructions"/>, the i486 DX). Without one the instruction is
         /// decoded and skipped as before.</para>
@@ -437,11 +437,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0xD6</c> — SALC ("Set AL on Carry"): <c>AL = CF ? 0xFF : 0x00</c>;
         /// no flags changed. Undocumented on the original 8086/8088 but
-        /// present in silicon and exercised by SingleStepTests/8088.
-        /// RCA 2026-05-17: dispatch table previously mapped 0xD6 to
-        /// OpInvalid; baseline showed 4 / 100 (4 %) pass — that 4 % was
-        /// purely the cases where AL happened to already match the
-        /// expected value by coincidence. The
+        /// present in silicon and exercised by SingleStepTests/8088. The
         /// SingleStepTests/8088 trace is the authority here.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

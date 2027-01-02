@@ -11,9 +11,9 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-6 (2026-05-18) — verifies real-descriptor semantics for
+    /// Verifies real-descriptor semantics for
     /// LAR / LSL / VERR / VERW / ARPL / STR. Real-mode (PE=0) still
-    /// produces the legacy placeholder behaviour (preserving Phase B
+    /// produces the legacy placeholder behaviour (preserving the earlier
     /// tests); protected-mode (PE=1) consults the GDT via the new
     /// <see cref="DescriptorReader"/> helper.
     /// </summary>
@@ -98,8 +98,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         // selector is invisible or of the wrong type"; chapter 6 (pointer validation) names the
         // failures as RPL or CPL above DPL and a selector outside the table limit. The present
         // bit is not tested, so a not-present code segment is answered with its access byte.
-        // Windows 3.1's KRNL386 relies on it for segments not yet loaded from disk. (Until
-        // 2026-11-09 this test expected ZF clear, which no manual text supports.)
+        // Windows 3.1's KRNL386 relies on it for segments not yet loaded from disk. (Earlier
+        // this test expected ZF clear, which no manual text supports.)
         [Test]
         public void Lar_NotPresentDescriptor_LoadsAccessRights_SetsZf()
         {
@@ -123,7 +123,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         [Test]
         public void Lar_DescriptorDplBelowCpl_ClearsZf()
         {
-            // Phase 3 (mode-handling fix): the LAR/LSL/VERR/VERW privilege gate.
+            // The LAR/LSL/VERR/VERW privilege gate.
             // GDT[1] (selector 0x08) is a DPL0 code segment. Probing it from
             // CPL 3 makes the effective privilege 3 > DPL 0 → not visible → ZF=0.
             var (cpu, _) = MakeCpu386Pm(0x0F, 0x02, 0xC3);
@@ -149,7 +149,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // 80386 Programmer's Reference Manual (1986), LSL page: ZF is set "provided that the
         // source selector is visible at the CPL weakened by RPL, and that the descriptor is a
-        // type accepted by LSL". The present bit is not tested. (Until 2026-11-09 this test
+        // type accepted by LSL". The present bit is not tested. (Earlier this test
         // expected ZF clear, which no manual text supports.)
         [Test]
         public void Lsl_NotPresentDescriptor_LoadsLimit_SetsZf()
@@ -221,8 +221,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // ARPL BX, AX — 63 C3 (mod=11 reg=000=AX rm=011=BX).
             // BX RPL = 0, AX RPL = 3 → adjust BX to RPL 3, set ZF.
             // Protected mode: in real and virtual-8086 mode ARPL is an invalid
-            // opcode (80386 PRM, ARPL, 386INTEL.PT2 lines 3103-3109). Until
-            // 2026-11-09 this test ran in real mode.
+            // opcode (80386 PRM, ARPL, 386INTEL.PT2 lines 3103-3109). Earlier
+            // this test ran in real mode.
             var (cpu, _) = MakeCpu386Pm(0x63, 0xC3);
             cpu.Registers.BX = 0x1000;     // RPL = 0
             cpu.Registers.AX = 0x0003;     // RPL = 3
@@ -251,7 +251,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; LTR is not recognized in Real Address Mode" (286prm.txt line 12325).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var bus = new TestBus();
             var cpu = new Cpu8086(bus, CpuLevel.Intel80286);
             cpu.Reset();

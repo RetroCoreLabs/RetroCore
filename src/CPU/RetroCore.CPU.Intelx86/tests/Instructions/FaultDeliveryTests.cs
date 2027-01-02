@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-8 (2026-05-18) — verifies real fault delivery for the
+    /// Verifies real fault delivery for the
     /// previously log+continue shortcuts: LMSW cannot clear PE, CPL!=0
     /// system instructions raise #GP, SegmentLoader out-of-range and
     /// null-CS raise #GP, page-fault → #PF via the translator-fault
@@ -46,8 +46,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // level-0 handlers above. The 80386 Programmer's Reference Manual, INT
             // "INTERRUPT-TO-INNER-PRIVILEGE", says "Check selector and descriptor for new
             // stack in current TSS" and "Load new SS and eSP value from TSS", so such a
-            // fault needs one. Until
-            // 2026-11-07 the processor model skipped the stack switch when no TSS was loaded,
+            // fault needs one. Earlier
+            // the processor model skipped the stack switch when no TSS was loaded,
             // and this fixture had none.
             //   GDT 0x10: level-0 data, base 0x40000 (the handler's stack).
             //   GDT 0x28: a 386 TSS at 0xC0000 with SS0:ESP0 = 0x0010:0x00001000.
@@ -267,7 +267,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // ── Double-fault detection ───────────────────────────────────────
 
-        // Until 2026-11-02 these two tests pinned a "handler-nesting" rule: a
+        // Earlier these two tests pinned a "handler-nesting" rule: a
         // fault raised inside a fault handler (after the first delivery had
         // finished) became #DF, and one inside a #DF handler shut the CPU
         // down. The Intel manuals have no such rule: #DF is a second
@@ -328,7 +328,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // code descriptor. The fixture's CS of 1000h names GDT entry 200h, which is empty,
             // and an IRET to it is "#GP(Return selector)" ("AR byte must indicate code segment",
             // i486 Programmer's Reference Manual (1992), IRET, 486prm.txt line 29445). The
-            // return-selector checks made since 2026-11-10 raise exactly that.
+            // return-selector checks raise exactly that.
             cpu.Registers.State.CS = 0x0008;
             RetroCore.CPU.Intelx86.Instructions.Instructions.RaiseFault(
                 ref cpu.Registers.State,

@@ -30,6 +30,7 @@ namespace RetroCore.Commands.Mcp.Tests
             string list = server.HandleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")!;
 
             string[] tools = { "bus_list", "bus_trace_on", "bus_trace_off", "bus_trace_filter", "bus_trace_dump", "bus_trace_clear", "bus_trace_mark",
+                "bus_follow", "bus_filter_fields", "bus_filter_save", "bus_filter_load", "bus_filter_list", "bus_filter_delete",
                 "bus_read", "bus_wait", "bus_stop", "bus_stop_list", "bus_stop_clear", "bus_lines", "bus_transfers", "bus_transfer", "bus_save", "iec_state" };
             for (int i = 0; i < tools.Length; i++)
             {
@@ -144,6 +145,18 @@ namespace RetroCore.Commands.Mcp.Tests
         /// <param name="line">The command line.</param>
         [TestCase("bus_read", "{\"bus\":\"iec\",\"after\":3000000000,\"count\":5,\"json\":true}", "bus.read iec --after=3000000000 --count=5 --json")]
         [TestCase("bus_wait", "{\"bus\":\"iec\",\"event\":\"text:\\\"READ ERROR\\\" device:8\",\"timeoutMs\":500,\"command\":\"kb.queue LOAD\\\"A\\\"\"}", "bus.wait --timeout=500 --run=\"kb.queue LOAD\\\"A\\\"\" iec text:\"READ ERROR\" device:8")]
+        [TestCase("bus_read", "{\"bus\":\"iec\",\"show\":\"kind:bytes -command:unlisten\"}", "bus.read iec --show=\"kind:bytes -command:unlisten\"")]
+        [TestCase("bus_read", "{\"bus\":\"iec\",\"show\":\"text:\\\"READ ERROR\\\"\"}", "bus.read iec --show=\"text:\\\"READ ERROR\\\"\"")]
+        [TestCase("bus_trace_dump", "{\"bus\":\"isa\",\"last\":true,\"show\":\"@irqs\"}", "bus.dump isa --last --show=\"@irqs\"")]
+        [TestCase("bus_follow", "{\"bus\":\"iec\"}", "bus.follow iec")]
+        [TestCase("bus_follow", "{\"bus\":\"iec\",\"after\":3000000000,\"count\":5,\"show\":\"dir:in\",\"timeoutMs\":500,\"json\":true}", "bus.follow iec --after=3000000000 --count=5 --show=\"dir:in\" --timeout=500 --json")]
+        [TestCase("bus_filter_fields", "{\"bus\":\"iec\",\"json\":true}", "bus.fields iec --json")]
+        [TestCase("bus_filter_save", "{\"bus\":\"iec\",\"name\":\"loads\",\"filter\":\"kind:bytes\\n-command:unlisten\"}", "bus.filter.save iec loads kind:bytes -command:unlisten")]
+        [TestCase("bus_filter_save", "{\"bus\":\"iec\",\"name\":\"now\"}", "bus.filter.save iec now")]
+        [TestCase("bus_filter_load", "{\"bus\":\"iec\",\"name\":\"loads\"}", "bus.filter.load iec loads")]
+        [TestCase("bus_filter_list", "{}", "bus.filter.list")]
+        [TestCase("bus_filter_list", "{\"bus\":\"iec\",\"json\":true}", "bus.filter.list iec --json")]
+        [TestCase("bus_filter_delete", "{\"bus\":\"iec\",\"name\":\"loads\"}", "bus.filter.delete iec loads")]
         [TestCase("console_wait", "{\"text\":\"login:\"}", "console.wait login:")]
         [TestCase("console_wait", "{\"text\":\"READY >\",\"console\":\"ttya\",\"timeoutMs\":500,\"new\":true,\"command\":\"console.queue A\"}", "console.wait --console=\"ttya\" --timeout=500 --new --run=\"console.queue A\" READY >")]
         [TestCase("bus_stop", "{\"bus\":\"iec\",\"event\":\"error\"}", "bus.stop iec error")]
@@ -153,6 +166,7 @@ namespace RetroCore.Commands.Mcp.Tests
         [TestCase("iec_state", "{\"device\":8,\"json\":true}", "machine.iec.state 8 --json")]
         [TestCase("bus_lines", "{\"bus\":\"iec\"}", "bus.lines iec")]
         [TestCase("bus_transfers", "{\"bus\":\"iec\",\"count\":0,\"errors\":true}", "bus.transfers iec 0 --errors")]
+        [TestCase("bus_transfers", "{\"bus\":\"iec\",\"show\":\"device:8 -result:ok\",\"json\":true}", "bus.transfers iec --show=\"device:8 -result:ok\" --json")]
         [TestCase("bus_transfer", "{\"bus\":\"iec\",\"number\":4,\"bytes\":true}", "bus.transfer iec 4 --bytes")]
         [TestCase("bus_save", "{\"bus\":\"all\",\"file\":\"my trace.csv\",\"replace\":true}", "bus.save all \"my trace.csv\" --replace")]
         public void EventTools_BuildTheCommandLine(string tool, string arguments, string line)
@@ -195,6 +209,52 @@ namespace RetroCore.Commands.Mcp.Tests
             CallTool(server, "bus_wait", "{\"bus\":\"iec\",\"event\":\"error\"}");
 
             Assert.That(ran, Is.EqualTo(new[] { "free bus.wait iec error", "locked kb.queue A" }));
+        }
+
+        /// <summary>
+        /// bus_follow waits for the machine as bus_wait does, so it too runs outside the machine's lock and as a
+        /// caller that may wait; bus_read, which answers at once, runs inside.
+        /// </summary>
+        [Test]
+        public void Follow_RunsOutsideTheMachinesLock_AndReadInside()
+        {
+            bool locked = false;
+            List<string> ran = new List<string>();
+            FakeContext ctx = new FakeContext(new CapturingOutputSink());
+            FakeDispatcher dispatcher = new FakeDispatcher((line, c) =>
+            {
+                ran.Add((locked ? "locked " : "free ") + (c is IWaitingCommandContext ? "may wait " : "may not wait ") + line);
+                return new FakeResult { Success = true };
+            });
+            McpServer server = new McpServer();
+            CliMcpBridge.Register(server, dispatcher, ctx, action =>
+            {
+                locked = true;
+                action();
+                locked = false;
+            });
+
+            CallTool(server, "bus_follow", "{\"bus\":\"iec\",\"after\":7}");
+            CallTool(server, "bus_read", "{\"bus\":\"iec\",\"after\":7}");
+
+            Assert.That(ran, Is.EqualTo(new[] { "free may wait bus.follow iec --after=7", "locked may not wait bus.read iec --after=7" }));
+        }
+
+        /// <summary>A name that is not one plain word never reaches the command line.</summary>
+        /// <param name="name">The name given.</param>
+        [TestCase("two words")]
+        [TestCase("--json")]
+        [TestCase("a;b")]
+        [TestCase("")]
+        public void FilterName_ThatIsNotOneWord_IsRefused(string name)
+        {
+            List<string> ran = new List<string>();
+            McpServer server = ServerRecording(ran);
+
+            Assert.That(CallToolIsError(server, "bus_filter_save", "{\"bus\":\"iec\",\"name\":\"" + name + "\",\"filter\":\"kind:bytes\"}"), Is.True);
+            Assert.That(CallToolIsError(server, "bus_filter_load", "{\"bus\":\"iec\",\"name\":\"" + name + "\"}"), Is.True);
+            Assert.That(CallToolIsError(server, "bus_filter_delete", "{\"bus\":\"iec\",\"name\":\"" + name + "\"}"), Is.True);
+            Assert.That(ran, Is.Empty);
         }
 
         // A server whose dispatcher records each command line and answers "ran <line>".

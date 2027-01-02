@@ -214,6 +214,9 @@ namespace RetroCore.Machines.Base.Tests
 
             public int Calls { get; set; } = -1;
 
+            /// <summary>Gets no key: this bus has no filter of its own.</summary>
+            protected override string[] OwnFilterKeys => System.Array.Empty<string>();
+
             public int CallLine => Calls;
 
             public override string FilterHelp => string.Empty;

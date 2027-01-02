@@ -12,7 +12,6 @@ using Insn = RetroCore.CPU.Intelx86.Instructions.Instructions;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 2 of the 286/386/486 mode-handling fix (docs/protected-mode.md).
     /// Validates the IOPL / CPL privilege gates on CLI / STI / IN / OUT: each
     /// must raise #GP(0) when the current privilege level may not touch IF or
     /// the I/O ports, and must proceed otherwise. The #GP is made observable by

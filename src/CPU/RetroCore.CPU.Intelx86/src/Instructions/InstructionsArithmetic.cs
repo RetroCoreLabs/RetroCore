@@ -1111,7 +1111,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     // POST plants an `FF FF` (FF /7) immediately after the BOUND
                     // #BR to chain into the #UD sub-test — on a real 286 it faults
                     // INT 6; if we PUSH instead, the BIOS exception sweep breaks
-                    // after one test and reports FAIL (traced 2026-06-26 via Ghidra
+                    // after one test and reports FAIL (traced via Ghidra
                     // disasm of the BIOS at 0008:23D6). On the 8086 / 8088 there is
                     // NO #UD and the silicon decodes FF /7 identically to FF /6
                     // (PUSH r/m16) — SingleStepTests/8088 traces proved SP must
@@ -1124,12 +1124,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     goto case 6;
                 case 6:
                     {
-                        // RCA 2026-05-17: reg=7 was previously treated as
-                        // NOP. 8088 silicon decodes FF.7 identically to
-                        // FF.6 (PUSH r/m16); SingleStepTests/8088 traces
-                        // showed SP failing to decrement on the entire
-                        // 0xFF.7 group (100 % fail) — see the FF /7 case above,
-                        // which now falls through here only on the 8086 / 8088.
+                        // reg=7 is not a NOP: 8088 silicon decodes FF.7
+                        // identically to FF.6 (PUSH r/m16); the
+                        // SingleStepTests/8088 traces have SP decrement on the
+                        // entire 0xFF.7 group — see the FF /7 case above,
+                        // which falls through here only on the 8086 / 8088.
                         // PUSH r/m16 — pre-read the value, then push. The
                         // 8086 PUSH SP quirk is honoured by reading via
                         // ReadRm16 BEFORE the SP decrement when the operand

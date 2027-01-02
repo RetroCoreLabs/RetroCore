@@ -11,8 +11,8 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// MOV instruction-family tests — covers every variant landed in
-    /// Phase 2 (<c>0x88..0x8B</c>, <c>0x8C / 0x8E</c>, <c>0xA0..0xA3</c>,
+    /// MOV instruction-family tests — covers every variant
+    /// (<c>0x88..0x8B</c>, <c>0x8C / 0x8E</c>, <c>0xA0..0xA3</c>,
     /// <c>0xB0..0xBF</c>, <c>0xC6 / 0xC7</c>). Each test follows the
     /// three-step setup / execute / assert pattern required by the
     /// <c>retrocore-cpu-test</c> skill: prepare a fresh CPU with the
@@ -527,7 +527,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             });
         }
 
-        // ── Wave 4.5b.2 — 0xA1 / 0xA3 32-bit moffs (80386+) ───────────
+        // ── 0xA1 / 0xA3 32-bit moffs (80386+) ───────────
 
         [Test]
         public void OpA1_MovEaxMoffs32_80386_LoadsDwordFromDirectOffset()

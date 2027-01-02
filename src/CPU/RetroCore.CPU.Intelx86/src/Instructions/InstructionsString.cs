@@ -34,7 +34,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///     handler marks the instruction stopped (<see cref="StrRepeatPause"/>) and ExecuteOne
     ///     puts EIP back on its first prefix byte, so an interrupt can be taken between two
     ///     repetitions, as the 80386 PRM's REP description says (386INTEL.PT2 lines 8311-8331).
-    ///     Until 2026-11-20 the whole string ran in one call and no interrupt got in.
     /// <para>
     /// <b>Operand size (the <c>0x66</c> prefix, 80386+):</b> selects the element
     /// width — byte / word / dword. <b>Address size (the <c>0x67</c> prefix,
@@ -86,9 +85,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // with ECX; otherwise SI/DI/CX. A 32-bit index above 0xFFFF goes through
         // the 32-bit-offset accessors (StrRead / StrWrite below). In real mode
         // GuardEa32 first raises #GP/#SS for an index past the cached limit.
-        // (Until 2026-11-02 this paragraph said the offset could stay 16 bits
-        // because only real mode had to be handled. That was wrong for 32-bit
-        // protected-mode segments, where an index past 64 KB is normal.)
+        // The offset cannot stay 16 bits: in a 32-bit protected-mode segment
+        // an index past 64 KB is normal.
 
         /// <summary>Current source index (ESI when 32-bit addressing, else SI).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -174,12 +172,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// operand helpers use (<c>Operand.ReadRm32</c>).
         /// </summary>
         /// <remarks>
-        /// Before 2026-11-02 the string instructions always cut the index to 16 bits. In a
-        /// 32-bit protected-mode segment that sent every element past 64 KB to the wrong
-        /// address: the SCO Xenix 386 2.3.4 kernel copies its boot information with MOVSD to
-        /// EDI = 0x11624, the dword went to 0x1624 instead, the kernel then took 0 as the
-        /// first free page, ran its destructive memory test over its own code, and returned
-        /// into the middle of an instruction.
+        /// The index must not be cut to 16 bits. In a 32-bit protected-mode segment that
+        /// sends every element past 64 KB to the wrong address: the SCO Xenix 386 2.3.4
+        /// kernel copies its boot information with MOVSD to EDI = 0x11624; with the dword
+        /// at 0x1624 instead, the kernel takes 0 as the first free page, runs its
+        /// destructive memory test over its own code, and returns into the middle of an
+        /// instruction.
         /// </remarks>
         /// <param name="cpu">CPU state; <see cref="CpuState8086.ActiveSegment"/> is already set.</param>
         /// <param name="a32">True for 32-bit addressing.</param>

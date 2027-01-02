@@ -28,6 +28,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   The Color Computer gives the wait of Color BASIC after motor on, 65536 turns of 8 cycles (0.586 second): a tape
   with leaders of 24 bytes now loads there, where 41 were needed. `CasTape(cpuClockHz)` keeps the half second.
 
+### Added - the .dsk disk image of the Amstrad and Spectrum +3 machines, track by track (2027-01-02)
+- `CpcDiskImage` reads and writes a `.dsk` file in its two forms ("MV - CPC" and "EXTENDED CPC DSK") as an
+  `IFloppyTrackDisk`: the sectors of each track with their ID fields and the two status bytes, tracks that were never
+  formatted, sectors of their own sizes. Written sectors and formatted tracks are handed to a writer piece by piece. A
+  file does not grow; a sector kept several times gives its first copy. `NewUnformatted` makes the file of a blank disk.
+
 ### Added - quick load of tapes through the BASIC ROM, for the Dragon and the Color Computer (2027-01-02)
 - `CasRomQuickLoader` does four tape routines of the BASIC ROM in one step each: the read of a bit, the read of a byte,
   the wait after motor on and the search for the leader. `CasRomRoutines` describes the routines of one ROM and is made

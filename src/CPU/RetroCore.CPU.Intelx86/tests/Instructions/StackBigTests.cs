@@ -12,7 +12,6 @@ using Insn = RetroCore.CPU.Intelx86.Instructions.Instructions;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 4.2 of the 286/386/486 mode-handling fix (docs/protected-mode.md).
     /// Validates the 32-bit ("big") stack: when the SS descriptor's B bit is set
     /// in protected mode, PUSH/POP use the full 32-bit ESP and a 32-bit segment
     /// offset (no 64 KB wrap), instead of the 16-bit SP. The 16-bit path is

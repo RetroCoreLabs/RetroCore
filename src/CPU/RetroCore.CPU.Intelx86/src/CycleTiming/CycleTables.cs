@@ -161,16 +161,17 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
                 // count whole; its only additions are one clock for base + index + displacement
                 // (Ea286), two for a word at an odd address and one per wait state on a memory
                 // read, and it says running code averages 5-10% above the counts "due to
-                // instruction sequences that execute faster than they can be fetched". The 7
-                // used before was tuned against SingleStepTests data (empty queue each time) and
-                // made MINIX's floppy driver run at 16.4 clocks an instruction (2026-11-09).
+                // instruction sequences that execute faster than they can be fetched". A per-
+                // instruction addition tuned against SingleStepTests data (empty queue each time)
+                // is wrong for running code: 7 makes MINIX's floppy driver run at 16.4 clocks an
+                // instruction (measured).
                 case CpuLevel.Intel80286:
                 // The 80386 and 80486 manuals also count an instruction as already fetched
                 // (80386 PRM 17.2.2.3: "prefetched and decoded and is ready for execution";
-                // i486 PRM 26.2.2.3: instruction accesses hit in the cache). The 15 used before
-                // was tuned against the SingleStepTests data, where every instruction starts
-                // with an empty prefetch queue, and charged running code about 20 clocks an
-                // instruction too many (measured 2026-11-09 in MINIX's floppy driver).
+                // i486 PRM 26.2.2.3: instruction accesses hit in the cache). An addition of 15,
+                // tuned against the SingleStepTests data, where every instruction starts
+                // with an empty prefetch queue, charges running code about 20 clocks an
+                // instruction too many (measured in MINIX's floppy driver).
                 case CpuLevel.Intel80386:
                 case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return 0;

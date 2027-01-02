@@ -116,8 +116,7 @@ used for every type unless one of these is on:
 | ABCD | Own method | The same steps; V is always 0 from the 68020 up |
 | SBCD, NBCD | Own method | Written from the Programmer's Reference Manual, digit by digit; V is always 0 from the 68020 up |
 
-See [KNOWN-ISSUES.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MC68K/KNOWN-ISSUES.md) for the BCD instructions with invalid digits. CALLM and
-RTM are not emulated in either.
+See [KNOWN-ISSUES.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MC68K/KNOWN-ISSUES.md) for the BCD instructions with invalid digits.
 
 ## Tests
 

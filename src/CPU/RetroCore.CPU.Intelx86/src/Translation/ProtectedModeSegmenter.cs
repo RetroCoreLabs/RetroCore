@@ -59,7 +59,7 @@ namespace RetroCore.CPU.Intelx86.Translation
     {
         private readonly Cpu8086 _cpu;
 
-        // The 80486 TLB for 4 KB pages (2026-11-11). i486 Programmer's Reference Manual (1992)
+        // The 80486 TLB for 4 KB pages. i486 Programmer's Reference Manual (1992)
         // 10.6.1: "a four-way set-associative memory ... eight sets of four data entries"; linear
         // address bits 12-14 select the set, the tag is bits 15-31, each entry has a valid bit and
         // the D, U/S and R/W attributes, and each set has three pseudo-LRU bits. The replacement

@@ -11,8 +11,7 @@ using Insn = RetroCore.CPU.Intelx86.Instructions.Instructions;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 0 + Phase 1 of the 286/386/486 mode-handling fix
-    /// (docs/protected-mode.md). Validates the IOPL/NT/VM/AC EFLAGS
+    /// Validates the IOPL/NT/VM/AC EFLAGS
     /// foundation: PackEFlags / UnpackEFlags, the SetFlagsMasked generation
     /// reserved-bit + privilege-mask ladder, the silicon-accurate reset values,
     /// and the POPF / PUSHF / PUSHFD instruction wiring. Documents: the POPF and
@@ -129,7 +128,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(s.IF, Is.True, "masked-out IF is frozen");
         }
 
-        // ── Reset values (Phase 0) ───────────────────────────────────────
+        // ── Reset values ───────────────────────────────────────
 
         [Test]
         public void Reset_LeavesCpuInRealMode_PmodeFalse()

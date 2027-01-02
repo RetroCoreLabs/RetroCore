@@ -283,9 +283,8 @@ namespace RetroCore.CPU.Intelx86
         // register behind the processor's back would leave its mode and
         // paging state out of step (CR0 changes go through OnCr0Changed).
         // An instruction (MOV CR, LGDT, LLDT, LTR, ...) is the way to change
-        // them. Added 2026-11-09: until then the debugger could not read
-        // them, so a protected-mode address such as 040F:1A58 could not be
-        // turned into a memory address.
+        // them. The debugger reads them to turn a protected-mode address
+        // such as 040F:1A58 into a memory address.
 
         /// <summary>
         /// CR0 — control register 0 (80286 low 16 bits as the MSW; 80386+ full): PE, MP, EM, TS, ET, NE, WP, AM, NW, CD, PG.

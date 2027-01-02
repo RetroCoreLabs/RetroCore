@@ -25,8 +25,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <para>Windows 3.11 in standard mode loads its segments on demand this way. PROGMAN
     /// ran mov es, dx at 0CCF:00C7 with a segment not yet in memory; the #NP was raised with
     /// the saved IP at 00C9, Windows loaded the segment and returned past the mov, the next
-    /// instruction used ES = 0 and Windows showed "PROGMAN: an error has occurred" (traced
-    /// 2026-11-09).</para>
+    /// instruction used ES = 0 and Windows showed "PROGMAN: an error has occurred"
+    /// (traced).</para>
     /// </remarks>
     [TestFixture]
     public class SegmentLoadFaultRestartTests

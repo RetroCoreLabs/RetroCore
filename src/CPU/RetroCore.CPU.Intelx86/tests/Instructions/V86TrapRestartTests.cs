@@ -25,7 +25,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// 3 and an I/O permission map, and emulates each trapped instruction by reading its bytes
     /// at the saved CS:EIP. These faults saved the address of the NEXT instruction: for the
     /// BIOS's in al,A1 at F000:A3CA Windows was handed F000:A3CC, and plain win went back to
-    /// DOS soon after (traced 2026-11-09). Each test runs through
+    /// DOS soon after (traced). Each test runs through
     /// <see cref="Cpu8086.ExecuteOne"/>, where EIP has moved past the opcode before the check
     /// runs.</para>
     /// </remarks>
@@ -88,7 +88,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // must have all of its bits set, and it must be within the segment limit" (i486
             // PRM 1992, section 8.3.2, 486prm.txt lines 9849-9855). Here the map is one byte
             // (ports 0-7, all allowed) and the TSS ends with it, so the second byte read is
-            // past the limit. Until 2026-11-10 only the bytes holding the port's own bits were
+            // past the limit. Earlier only the bytes holding the port's own bits were
             // read, and the access went through.
             var (cpu, bus) = MakeV86(0xE4, 0x00);   // in al,00
             cpu.Registers.State.TrLimit = 0x68;
@@ -168,7 +168,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // i486 PRM 1992, IRET, Operation (486prm.txt lines 29340-29352): in protected mode
             // "IF VM = 1 THEN #GP(0) ELSE IF NT = 1 THEN GOTO TASK-RETURN": the nested task flag
             // is looked at only outside virtual-8086 mode. At IOPL 3 the virtual-8086 IRET runs
-            // as an 8086 IRET (chapter 23). Until 2026-11-10 NT was checked first, so this IRET
+            // as an 8086 IRET (chapter 23). Earlier NT was checked first, so this IRET
             // tried a task switch through the back link of the current TSS.
             var (cpu, bus) = MakeV86(0xCF);
             ref CpuState8086 s = ref cpu.Registers.State;
@@ -214,7 +214,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         public void IntN_AtIoplBelow3_ThroughATaskGate_IsStillTrapped()
         {
             // "#GP(0) fault if IOPL is less than 3, for the INT n instruction only" (486prm.txt
-            // line 29219) names no gate type: a task gate is no exception. Until 2026-11-10 the
+            // line 29219) names no gate type: a task gate is no exception. Earlier the
             // task switch was made before the IOPL check.
             var (cpu, bus) = MakeV86(0xCD, 0x21);   // int 21
             SeedGate(bus, 0x21, 0xE5);              // present, privilege 3, task gate
@@ -230,7 +230,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // An interrupt from virtual-8086 mode goes through INTERRUPT-TO-INNER-PRIVILEGE,
             // which first reads "the new stack in current TSS" (486prm.txt lines 29029-29031).
             // With no TSS loaded (TR limit 0) that read is outside the TSS: #TS, which is
-            // raised from virtual-8086 mode again, so #DF and then shutdown. Until 2026-11-10
+            // raised from virtual-8086 mode again, so #DF and then shutdown. Earlier
             // the interrupt was dropped and virtual-8086 mode went on past the INT.
             var (cpu, bus) = MakeV86(0xCD, 0x21);   // int 21
             ref CpuState8086 s = ref cpu.Registers.State;
@@ -250,7 +250,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // (486prm.txt lines 29057-29059), checked before "SS <- TSS.SS0" (line 29105). SS0
             // = 18h has limit 0Fh and ESP0 = 10h, so there are 16 bytes. The #SS is raised
             // from virtual-8086 mode again and fails the same way, so #DF and shutdown, and
-            // nothing was written below the 16 bytes. Until 2026-11-10 SS0:ESP0 was loaded
+            // nothing was written below the 16 bytes. Earlier SS0:ESP0 was loaded
             // unchecked and the frame pushed into it.
             var (cpu, bus) = MakeV86(0xCD, 0x21);   // int 21
             ref CpuState8086 s = ref cpu.Registers.State;
@@ -278,7 +278,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // other than 0" (486prm.txt lines 10950-10951), and "If loading a descriptor
             // causes the exception, the error code contains a selector to the descriptor"
             // (lines 10954-10955): the gate's code selector, 20h. The gate at IDT[21h] points
-            // to 0020:00003000, a privilege 3 code segment. Until 2026-11-10 the handler was
+            // to 0020:00003000, a privilege 3 code segment. Earlier the handler was
             // entered at privilege 0 with the V86 frame.
             var (cpu, bus) = MakeV86(0xCD, 0x21);   // int 21
             ref CpuState8086 s = ref cpu.Registers.State;
