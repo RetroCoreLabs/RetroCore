@@ -10,64 +10,70 @@ using RetroCore.CPU.Base;
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// ED-prefix extended-instruction handlers. Covers:
-    /// <list type="bullet">
-    ///   <item><description><b>16-bit load</b>: LD (nn),rp / LD rp,(nn) for BC / DE / SP (HL forms use the unprefixed 0x22 / 0x2A).</description></item>
-    ///   <item><description><b>16-bit arithmetic</b>: SBC HL,rp / ADC HL,rp — the only two 16-bit ops that set all flags.</description></item>
-    ///   <item><description><b>Accumulator operations</b>: NEG, LD A,I / LD A,R / LD I,A / LD R,A, RRD, RLD.</description></item>
-    ///   <item><description><b>Interrupt-mode control</b>: IM 0 / IM 1 / IM 2, RETN, RETI.</description></item>
-    ///   <item><description><b>I/O with C</b>: IN r,(C) / OUT (C),r — 8 opcodes each.</description></item>
-    ///   <item><description><b>Block transfer</b>: LDI / LDD / LDIR / LDDR.</description></item>
-    ///   <item><description><b>Block compare</b>: CPI / CPD / CPIR / CPDR.</description></item>
-    ///   <item><description><b>Block I/O</b>: INI / IND / INIR / INDR / OUTI / OUTD / OTIR / OTDR.</description></item>
-    /// </list>
-    /// Every non-registered ED slot is left null — the decoder treats null as
-    /// "2-byte NOP, 8 T-states" per Zilog documented behaviour.
+    /// ED-prefix extended-instruction handlers.
     /// </summary>
+    /// <remarks>
+    /// The groups:
+    ///  - 16-bit load: LD (nn),rp and LD rp,(nn) for BC, DE and SP, and the long forms for HL (the short ones are the
+    ///    unprefixed 0x22 and 0x2A).
+    ///  - 16-bit arithmetic: SBC HL,rp and ADC HL,rp, the only two 16-bit operations that set all flags.
+    ///  - Accumulator operations: NEG, LD A,I, LD A,R, LD I,A, LD R,A, RRD, RLD.
+    ///  - Interrupt-mode control: IM 0, IM 1, IM 2, RETN, RETI.
+    ///  - I/O with C: IN r,(C) and OUT (C),r, 8 opcodes each.
+    ///  - Block transfer: LDI, LDD, LDIR, LDDR.
+    ///  - Block compare: CPI, CPD, CPIR, CPDR.
+    ///  - Block I/O: INI, IND, INIR, INDR, OUTI, OUTD, OTIR, OTDR.
+    /// <para>
+    /// Every non-registered ED slot is left null; the decoder treats null as a 2-byte NOP of 8 T-states, per Zilog's
+    /// documented behaviour.
+    /// </para>
+    /// </remarks>
     public partial class Z80Instructionset
     {
-        /// <summary>Register every ED-prefix handler. Called from <see cref="initializeInstructions"/>.</summary>
+        /// <summary>
+        /// Register every ED-prefix handler. Called from <see cref="InitializeInstructions"/>.
+        /// </summary>
         private void RegisterEDPrefix()
         {
             // ── IN r,(C) and OUT (C),r ──
             // Opcode table position (op & 0x38) >> 3 picks the register.
-            AddED(0x40, "IN B,(C)",  () => DoIn_r_C(0), cycles: 12);
-            AddED(0x48, "IN C,(C)",  () => DoIn_r_C(1), cycles: 12);
-            AddED(0x50, "IN D,(C)",  () => DoIn_r_C(2), cycles: 12);
-            AddED(0x58, "IN E,(C)",  () => DoIn_r_C(3), cycles: 12);
-            AddED(0x60, "IN H,(C)",  () => DoIn_r_C(4), cycles: 12);
-            AddED(0x68, "IN L,(C)",  () => DoIn_r_C(5), cycles: 12);
-            AddED(0x70, "IN (C)",    () => DoIn_r_C(-1), cycles: 12); // undocumented — set flags only
-            AddED(0x78, "IN A,(C)",  () => DoIn_r_C(7), cycles: 12);
+            AddED(0x40, "IN B,(C)",  () => InputRegister(0), cycles: 12);
+            AddED(0x48, "IN C,(C)",  () => InputRegister(1), cycles: 12);
+            AddED(0x50, "IN D,(C)",  () => InputRegister(2), cycles: 12);
+            AddED(0x58, "IN E,(C)",  () => InputRegister(3), cycles: 12);
+            AddED(0x60, "IN H,(C)",  () => InputRegister(4), cycles: 12);
+            AddED(0x68, "IN L,(C)",  () => InputRegister(5), cycles: 12);
+            AddED(0x70, "IN (C)",    () => InputRegister(-1), cycles: 12); // undocumented — set flags only
+            AddED(0x78, "IN A,(C)",  () => InputRegister(7), cycles: 12);
 
-            AddED(0x41, "OUT (C),B", () => DoOut_C_r(0), cycles: 12);
-            AddED(0x49, "OUT (C),C", () => DoOut_C_r(1), cycles: 12);
-            AddED(0x51, "OUT (C),D", () => DoOut_C_r(2), cycles: 12);
-            AddED(0x59, "OUT (C),E", () => DoOut_C_r(3), cycles: 12);
-            AddED(0x61, "OUT (C),H", () => DoOut_C_r(4), cycles: 12);
-            AddED(0x69, "OUT (C),L", () => DoOut_C_r(5), cycles: 12);
-            AddED(0x71, "OUT (C),0", () => DoOut_C_zero(), cycles: 12); // undocumented — write 0
-            AddED(0x79, "OUT (C),A", () => DoOut_C_r(7), cycles: 12);
+            AddED(0x41, "OUT (C),B", () => OutputRegister(0), cycles: 12);
+            AddED(0x49, "OUT (C),C", () => OutputRegister(1), cycles: 12);
+            AddED(0x51, "OUT (C),D", () => OutputRegister(2), cycles: 12);
+            AddED(0x59, "OUT (C),E", () => OutputRegister(3), cycles: 12);
+            AddED(0x61, "OUT (C),H", () => OutputRegister(4), cycles: 12);
+            AddED(0x69, "OUT (C),L", () => OutputRegister(5), cycles: 12);
+            AddED(0x71, "OUT (C),0", () => OutputZero(), cycles: 12); // undocumented — write 0
+            AddED(0x79, "OUT (C),A", () => OutputRegister(7), cycles: 12);
 
             // ── SBC HL,rp / ADC HL,rp ──
-            AddED(0x42, "SBC HL,BC", () => DoAdcSbc_HL(BC, isSub: true),  cycles: 15);
-            AddED(0x52, "SBC HL,DE", () => DoAdcSbc_HL(DE, isSub: true),  cycles: 15);
-            AddED(0x62, "SBC HL,HL", () => DoAdcSbc_HL(HL, isSub: true),  cycles: 15);
-            AddED(0x72, "SBC HL,SP", () => DoAdcSbc_HL(_regs.State.SP, isSub: true), cycles: 15);
-            AddED(0x4A, "ADC HL,BC", () => DoAdcSbc_HL(BC, isSub: false), cycles: 15);
-            AddED(0x5A, "ADC HL,DE", () => DoAdcSbc_HL(DE, isSub: false), cycles: 15);
-            AddED(0x6A, "ADC HL,HL", () => DoAdcSbc_HL(HL, isSub: false), cycles: 15);
-            AddED(0x7A, "ADC HL,SP", () => DoAdcSbc_HL(_regs.State.SP, isSub: false), cycles: 15);
+            AddED(0x42, "SBC HL,BC", () => AddOrSubtractHLWithCarry(BC, isSub: true),  cycles: 15);
+            AddED(0x52, "SBC HL,DE", () => AddOrSubtractHLWithCarry(DE, isSub: true),  cycles: 15);
+            AddED(0x62, "SBC HL,HL", () => AddOrSubtractHLWithCarry(HL, isSub: true),  cycles: 15);
+            AddED(0x72, "SBC HL,SP", () => AddOrSubtractHLWithCarry(_regs.State.SP, isSub: true), cycles: 15);
+            AddED(0x4A, "ADC HL,BC", () => AddOrSubtractHLWithCarry(BC, isSub: false), cycles: 15);
+            AddED(0x5A, "ADC HL,DE", () => AddOrSubtractHLWithCarry(DE, isSub: false), cycles: 15);
+            AddED(0x6A, "ADC HL,HL", () => AddOrSubtractHLWithCarry(HL, isSub: false), cycles: 15);
+            AddED(0x7A, "ADC HL,SP", () => AddOrSubtractHLWithCarry(_regs.State.SP, isSub: false), cycles: 15);
 
             // ── LD (nn),rp / LD rp,(nn) — for BC/DE/SP (HL uses unprefixed 0x22/0x2A) ──
-            AddED(0x43, "LD (nn),BC", () => _bus.WriteMemory16(_regs.fetched!.OperandData, BC), cycles: 20, operand: Z80OperandKind.Address16);
-            AddED(0x53, "LD (nn),DE", () => _bus.WriteMemory16(_regs.fetched!.OperandData, DE), cycles: 20, operand: Z80OperandKind.Address16);
-            AddED(0x63, "LD (nn),HL", () => _bus.WriteMemory16(_regs.fetched!.OperandData, HL), cycles: 20, operand: Z80OperandKind.Address16);
-            AddED(0x73, "LD (nn),SP", () => _bus.WriteMemory16(_regs.fetched!.OperandData, _regs.State.SP), cycles: 20, operand: Z80OperandKind.Address16);
-            AddED(0x4B, "LD BC,(nn)", () => SetBC(_bus.ReadMemory16(_regs.fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
-            AddED(0x5B, "LD DE,(nn)", () => SetDE(_bus.ReadMemory16(_regs.fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
-            AddED(0x6B, "LD HL,(nn)", () => SetHL(_bus.ReadMemory16(_regs.fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
-            AddED(0x7B, "LD SP,(nn)", () => _regs.State.SP = _bus.ReadMemory16(_regs.fetched!.OperandData), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x43, "LD (nn),BC", () => _bus.WriteMemory16(_regs.Fetched!.OperandData, BC), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x53, "LD (nn),DE", () => _bus.WriteMemory16(_regs.Fetched!.OperandData, DE), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x63, "LD (nn),HL", () => _bus.WriteMemory16(_regs.Fetched!.OperandData, HL), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x73, "LD (nn),SP", () => _bus.WriteMemory16(_regs.Fetched!.OperandData, _regs.State.SP), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x4B, "LD BC,(nn)", () => SetBC(_bus.ReadMemory16(_regs.Fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x5B, "LD DE,(nn)", () => SetDE(_bus.ReadMemory16(_regs.Fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x6B, "LD HL,(nn)", () => SetHL(_bus.ReadMemory16(_regs.Fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
+            AddED(0x7B, "LD SP,(nn)", () => _regs.State.SP = _bus.ReadMemory16(_regs.Fetched!.OperandData), cycles: 20, operand: Z80OperandKind.Address16);
 
             // ── Accumulator ops ──
             AddED(0x44, "NEG", OpNEG, cycles: 8);
@@ -128,7 +134,7 @@ namespace RetroCore.CPU.Z80
 
         // ─── IN r,(C) / OUT (C),r ──────────────────────────────────────────
         // Port is always BC. Reading sets S/Z/P/N/H from the value, C preserved.
-        private void DoIn_r_C(int regIdx)
+        private void InputRegister(int regIdx)
         {
             byte v = _bus.ReadIO(BC);
             if (regIdx >= 0) WriteGpr(regIdx, v);
@@ -141,17 +147,17 @@ namespace RetroCore.CPU.Z80
             _regs.State.F = f;
         }
 
-        private void DoOut_C_r(int regIdx)
+        private void OutputRegister(int regIdx)
         {
             byte v = ReadGpr(regIdx);
             _bus.WriteIO(BC, v);
         }
 
-        private void DoOut_C_zero() => _bus.WriteIO(BC, 0x00);
+        private void OutputZero() => _bus.WriteIO(BC, 0x00);
 
         // ─── SBC HL,rp / ADC HL,rp ─────────────────────────────────────────
         // 16-bit add/sub with carry. Sets all flags including S/Z/V.
-        private void DoAdcSbc_HL(ushort rp, bool isSub)
+        private void AddOrSubtractHLWithCarry(ushort rp, bool isSub)
         {
             ushort hl = HL;
             int carry = (_regs.State.F & Z80Flags.C) != 0 ? 1 : 0;
@@ -203,10 +209,10 @@ namespace RetroCore.CPU.Z80
         }
 
         // ─── LD A,I / LD A,R — copy I or R into A, flags from value + IFF2 into P ─
-        private void OpLD_A_I() => DoLd_A_IR(_regs.State.I);
-        private void OpLD_A_R() => DoLd_A_IR(_regs.State.R);
+        private void OpLD_A_I() => LoadAccumulatorFromIOrR(_regs.State.I);
+        private void OpLD_A_R() => LoadAccumulatorFromIOrR(_regs.State.R);
 
-        private void DoLd_A_IR(byte v)
+        private void LoadAccumulatorFromIOrR(byte v)
         {
             _regs.State.A = v;
             Z80Flags f = _regs.State.F & Z80Flags.C;
@@ -227,7 +233,7 @@ namespace RetroCore.CPU.Z80
             byte newMem = (byte)((aLow << 4) | (memVal >> 4));
             _bus.WriteMemory(HL, newMem);
             _regs.State.A = newA;
-            SetFlags_SZ53P_PreserveC(newA);
+            SetLogicFlagsKeepCarry(newA);
         }
 
         private void OpRLD()
@@ -240,10 +246,10 @@ namespace RetroCore.CPU.Z80
             byte newMem = (byte)((memVal << 4) | aLow);
             _bus.WriteMemory(HL, newMem);
             _regs.State.A = newA;
-            SetFlags_SZ53P_PreserveC(newA);
+            SetLogicFlagsKeepCarry(newA);
         }
 
-        private void SetFlags_SZ53P_PreserveC(byte v)
+        private void SetLogicFlagsKeepCarry(byte v)
         {
             Z80Flags f = _regs.State.F & Z80Flags.C;
             if ((v & 0x80) != 0)          f |= Z80Flags.S;

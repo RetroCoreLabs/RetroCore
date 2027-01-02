@@ -34,33 +34,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        // Program that exercises every main Z80 register (same byte pattern
-        // as the 8080 — A/B/C/D/E/H/L loads are binary-compatible).
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  3E 42           LD   A, $42
-        //   $0005  06 11           LD   B, $11
-        //   $0007  0E 22           LD   C, $22
-        //   $0009  16 33           LD   D, $33
-        //   $000B  1E 44           LD   E, $44
-        //   $000D  26 55           LD   H, $55
-        //   $000F  2E 66           LD   L, $66
-        //   $0011  76              HALT
-        private static byte[] RegisterProbeProgram()
-        {
-            return new byte[]
-            {
-                0x31, 0xFF, 0xFF,
-                0x3E, 0x42,
-                0x06, 0x11,
-                0x0E, 0x22,
-                0x16, 0x33,
-                0x1E, 0x44,
-                0x26, 0x55,
-                0x2E, 0x66,
-                0x76,
-            };
-        }
-
         [Test]
         public void Scopes_AndVariables_ReturnRegisterLayoutWithCurrentValues()
         {
@@ -91,7 +64,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             for (int i = 0; i < 30; i++)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
             Assert.That(machine.Z80.Registers.A, Is.EqualTo((byte)0x42));
             Assert.That(machine.Z80.Registers.B, Is.EqualTo((byte)0x11));
@@ -132,11 +105,46 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             client.Dispose();
         }
 
+        // Program that exercises every main Z80 register (same byte pattern
+        // as the 8080 — A/B/C/D/E/H/L loads are binary-compatible).
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  3E 42           LD   A, $42
+        //   $0005  06 11           LD   B, $11
+        //   $0007  0E 22           LD   C, $22
+        //   $0009  16 33           LD   D, $33
+        //   $000B  1E 44           LD   E, $44
+        //   $000D  26 55           LD   H, $55
+        //   $000F  2E 66           LD   L, $66
+        //   $0011  76              HALT
+        private static byte[] RegisterProbeProgram()
+        {
+            return new byte[]
+            {
+                0x31, 0xFF, 0xFF,
+                0x3E, 0x42,
+                0x06, 0x11,
+                0x0E, 0x22,
+                0x16, 0x33,
+                0x1E, 0x44,
+                0x26, 0x55,
+                0x2E, 0x66,
+                0x76,
+            };
+        }
+
         /// <summary>
-        /// Assert that <paramref name="body"/> contains a variable named
-        /// <paramref name="name"/> whose Value contains the hex byte
-        /// representation of <paramref name="expected"/>.
+        /// Asserts that <paramref name="body"/> contains a variable named <paramref name="name"/> with the value
+        /// <paramref name="expected"/>.
         /// </summary>
+        /// <param name="body">
+        /// The answer to the DAP request <c>variables</c>.
+        /// </param>
+        /// <param name="name">
+        /// Name of the register.
+        /// </param>
+        /// <param name="expected">
+        /// The value, which the text must contain in hexadecimal digits.
+        /// </param>
         private static void AssertVariableHasValue(VariablesResponseBody body, string name, byte expected)
         {
             string expectedHex = expected.ToString("X2");

@@ -22,56 +22,18 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
-    /// Z80 attach/detach lifecycle. Mirrors the 8080 fixture — attach during
-    /// pending NMI, detach mid-frame, reconnect-preserves-tracker. Same
-    /// patterns pin: tracker is owned by CPU not session; session.Attach
-    /// overwrites the rich tracker (workaround documented inline).
+    /// Z80 attach/detach lifecycle.
     /// </summary>
+    /// <remarks>
+    /// Mirrors the 8080 fixture — attach during pending NMI, detach mid-frame, reconnect-preserves-tracker. Same
+    /// patterns pin: tracker is owned by CPU not session; session.Attach overwrites the rich tracker (workaround
+    /// documented inline).
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapAttachDetachTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // Nested program (8080-binary-compatible):
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010 (SUB1)
-        //   $0006  76              HALT
-        //   $0010  CD 20 00        CALL $0020 (SUB2)
-        //   $0013  C9              RET
-        //   $0020  00 00 C9        NOP NOP RET
-        private static byte[] NestedProgram()
-        {
-            byte[] p = new byte[0x24];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x10] = 0xCD; p[0x11] = 0x20; p[0x12] = 0x00;
-            p[0x13] = 0xC9;
-            p[0x20] = 0x00;
-            p[0x21] = 0x00;
-            p[0x22] = 0xC9;
-            return p;
-        }
-
-        // NMI program — sets up NMI handler at $0066.
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  00              NOP
-        //   $0004  00              NOP
-        //   $0005  76              HALT
-        //   $0066  3E 7F           LD   A, $7F            ; NMI handler — sentinel
-        //   $0068  C9              RET
-        private static byte[] NmiProgram()
-        {
-            byte[] p = new byte[0x69];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0x00;
-            p[0x04] = 0x00;
-            p[0x05] = 0x76;
-            p[0x66] = 0x3E; p[0x67] = 0x7F;
-            p[0x68] = 0xC9;
-            return p;
-        }
 
         [Test]
         public void Attach_WhileNmiPending_SessionSeesNmiFrameAfterServicing()
@@ -185,9 +147,9 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             for (int i = 0; i < 30; i++)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
-            Assert.That(machine.Z80.Registers.stopMode, Is.Not.EqualTo(StopMode.NONE));
+            Assert.That(machine.Z80.Registers.StopMode, Is.Not.EqualTo(StopMode.NONE));
             Assert.That(machine.Z80.Registers.PC, Is.InRange((uint)0x0006, (uint)0x0007));
             Assert.That(tracker.Depth, Is.EqualTo(0));
 
@@ -260,6 +222,46 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session2.Detach();
             client2.Dispose();
+        }
+
+        // Nested program (8080-binary-compatible):
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010 (SUB1)
+        //   $0006  76              HALT
+        //   $0010  CD 20 00        CALL $0020 (SUB2)
+        //   $0013  C9              RET
+        //   $0020  00 00 C9        NOP NOP RET
+        private static byte[] NestedProgram()
+        {
+            byte[] p = new byte[0x24];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x10] = 0xCD; p[0x11] = 0x20; p[0x12] = 0x00;
+            p[0x13] = 0xC9;
+            p[0x20] = 0x00;
+            p[0x21] = 0x00;
+            p[0x22] = 0xC9;
+            return p;
+        }
+
+        // NMI program — sets up NMI handler at $0066.
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  00              NOP
+        //   $0004  00              NOP
+        //   $0005  76              HALT
+        //   $0066  3E 7F           LD   A, $7F            ; NMI handler — sentinel
+        //   $0068  C9              RET
+        private static byte[] NmiProgram()
+        {
+            byte[] p = new byte[0x69];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0x00;
+            p[0x04] = 0x00;
+            p[0x05] = 0x76;
+            p[0x66] = 0x3E; p[0x67] = 0x7F;
+            p[0x68] = 0xC9;
+            return p;
         }
     }
 }

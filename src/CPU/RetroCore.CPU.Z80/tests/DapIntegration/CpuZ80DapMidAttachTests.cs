@@ -22,39 +22,18 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
-    /// Z80 mid-execution debugger attach. Pins the ADR 0001 pure-tracker
-    /// limit: when the CPU has been running CALLs and RETs before the DAP
-    /// session attaches, the tracker has NO history, so the post-attach stack
-    /// trace reports only the current PC even if the guest is genuinely
-    /// nested. Future hybrid mode will lift this; this fixture migrates then.
+    /// Z80 mid-execution debugger attach.
     /// </summary>
+    /// <remarks>
+    /// Pins the ADR 0001 pure-tracker limit: when the CPU has been running CALLs and RETs before the DAP session
+    /// attaches, the tracker has NO history, so the post-attach stack trace reports only the current PC even if the
+    /// guest is genuinely nested. Future hybrid mode will lift this; this fixture migrates then.
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapMidAttachTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // Same nested program as the StepOut fixture — MAIN→SUB1→SUB2 with
-        // SUB2 doing LD A,$99 + RET, all binary-compatible with 8080.
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010
-        //   $0006  76              HALT
-        //   $0010  CD 20 00        CALL $0020
-        //   $0013  C9              RET
-        //   $0020  3E 99           LD   A, $99
-        //   $0022  C9              RET
-        private static byte[] NestedProgram()
-        {
-            byte[] p = new byte[0x24];
-            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
-            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
-            p[0x0006] = 0x76;
-            p[0x0010] = 0xCD; p[0x0011] = 0x20; p[0x0012] = 0x00;
-            p[0x0013] = 0xC9;
-            p[0x0020] = 0x3E; p[0x0021] = 0x99;
-            p[0x0022] = 0xC9;
-            return p;
-        }
 
         [Test]
         public void MidExecutionAttach_StackTraceShowsCurrentPcOnly_NoFakeHistory()
@@ -134,6 +113,28 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // Same nested program as the StepOut fixture — MAIN→SUB1→SUB2 with
+        // SUB2 doing LD A,$99 + RET, all binary-compatible with 8080.
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010
+        //   $0006  76              HALT
+        //   $0010  CD 20 00        CALL $0020
+        //   $0013  C9              RET
+        //   $0020  3E 99           LD   A, $99
+        //   $0022  C9              RET
+        private static byte[] NestedProgram()
+        {
+            byte[] p = new byte[0x24];
+            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
+            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
+            p[0x0006] = 0x76;
+            p[0x0010] = 0xCD; p[0x0011] = 0x20; p[0x0012] = 0x00;
+            p[0x0013] = 0xC9;
+            p[0x0020] = 0x3E; p[0x0021] = 0x99;
+            p[0x0022] = 0xC9;
+            return p;
         }
     }
 }

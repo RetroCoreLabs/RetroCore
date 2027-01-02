@@ -20,25 +20,35 @@ namespace RetroCore.CPU.Z80
         private readonly Z80FetchedInstruction _pooledFetched = new Z80FetchedInstruction(0);
 
         /// <summary>
-        /// Fetch one Z80 instruction from <paramref name="address"/>. Handles
-        /// every prefix combination:
-        /// <list type="bullet">
-        ///   <item><description><b>No prefix</b> — look up in <see cref="Z80Instructionset.RootTable"/>. For relative-branch opcodes (JR, JR cc, DJNZ) the operand byte is the PC-relative displacement.</description></item>
-        ///   <item><description><b>CB</b> — lookup in <see cref="Z80Instructionset.CbTable"/>. 2 bytes total.</description></item>
-        ///   <item><description><b>DD / FD</b> — look up in <see cref="Z80Instructionset.DdTable"/> / <see cref="Z80Instructionset.FdTable"/>. If null, fall back to root with <see cref="Z80FetchedInstruction.IsPrefixFallback"/> set so cycle accounting adds the 4 T-states the prefix consumed.</description></item>
-        ///   <item><description><b>ED</b> — lookup in <see cref="Z80Instructionset.EdTable"/>. Unregistered ED opcodes are 2-byte NOPs (8 T-states) per Zilog spec — the handler-table builder installs one dummy NOP that's re-used for every empty slot.</description></item>
-        ///   <item><description><b>DDCB / FDCB</b> — 4-byte sequence: prefix1, prefix2, displacement, opcode. Displacement stored in <see cref="Z80FetchedInstruction.DisplacementOperand"/>, opcode looked up in <see cref="Z80Instructionset.DdcbTable"/> / <see cref="Z80Instructionset.FdcbTable"/>.</description></item>
-        /// </list>
-        ///
-        /// <para>Operand bytes that follow the opcode (Immediate8/16, Relative8,
-        /// Address16) are pre-fetched by this routine and stashed in
-        /// <see cref="Z80FetchedInstruction.OperandData"/> so handler code
-        /// never touches the bus for operand fetches. Displacement for DD / FD
-        /// indexed addressing is NOT auto-fetched here — most DD opcodes take
-        /// no displacement, so handlers pull it explicitly when needed.</para>
+        /// Fetches one Z80 instruction from <paramref name="address"/>, with any prefix.
         /// </summary>
-        /// <param name="address">Memory address of the first opcode / prefix byte (typically PC).</param>
-        /// <returns>Pooled fetched-instruction record (always the same instance), or null if the bus is unavailable.</returns>
+        /// <remarks>
+        /// The prefix combinations:
+        ///  - No prefix: looked up in <see cref="Z80Instructionset.RootTable"/>. For relative-branch opcodes (JR, JR
+        ///    cc, DJNZ) the operand byte is the PC-relative displacement.
+        ///  - CB: looked up in <see cref="Z80Instructionset.CbTable"/>, 2 bytes total.
+        ///  - DD and FD: looked up in <see cref="Z80Instructionset.DdTable"/> and
+        ///    <see cref="Z80Instructionset.FdTable"/>. If the slot is null, falls back to the root table with
+        ///    <see cref="Z80FetchedInstruction.IsPrefixFallback"/> set, so cycle accounting adds the 4 T-states the
+        ///    prefix consumed.
+        ///  - ED: looked up in <see cref="Z80Instructionset.EdTable"/>. Unregistered ED opcodes are 2-byte NOPs (8
+        ///    T-states) per Zilog; their slots are null.
+        ///  - DDCB and FDCB: a 4-byte sequence of prefix, prefix, displacement and opcode. The displacement goes to
+        ///    <see cref="Z80FetchedInstruction.DisplacementOperand"/>, the opcode is looked up in
+        ///    <see cref="Z80Instructionset.DdcbTable"/> or <see cref="Z80Instructionset.FdcbTable"/>.
+        /// <para>
+        /// Operand bytes that follow the opcode (Immediate8, Immediate16, Relative8, Address16) are fetched here too
+        /// and kept in <see cref="Z80FetchedInstruction.OperandData"/>, and the displacement of indexed addressing in
+        /// <see cref="Z80FetchedInstruction.DisplacementOperand"/>, so the handlers do not touch the bus for them. Only
+        /// LD (IX+d),n and LD (IY+d),n read their second operand, n, in the handler.
+        /// </para>
+        /// </remarks>
+        /// <param name="address">
+        /// Memory address of the first opcode / prefix byte (typically PC).
+        /// </param>
+        /// <returns>
+        /// Pooled fetched-instruction record (always the same instance), or null if the bus is unavailable.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Z80FetchedInstruction? FetchInstruction(uint address)
         {
@@ -80,7 +90,15 @@ namespace RetroCore.CPU.Z80
             return di;
         }
 
-        /// <summary>Handle the <c>0xCB</c> prefix path — 2-byte instruction, second byte is the CB-table opcode.</summary>
+        /// <summary>
+        /// Handle the <c>0xCB</c> prefix path — 2-byte instruction, second byte is the CB-table opcode.
+        /// </summary>
+        /// <param name="di">
+        /// The record to fill.
+        /// </param>
+        /// <param name="address">
+        /// Address of the first byte of the instruction.
+        /// </param>
         private void FetchCb(Z80FetchedInstruction di, uint address)
         {
             di.HasPrefix = true;
@@ -91,12 +109,23 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Handle the <c>0xDD</c> or <c>0xFD</c> prefix path. Both follow the
-        /// same shape — only the prefix byte value and target table differ.
-        /// Sub-case: a DD/FD followed by CB introduces the 4-byte DDCB/FDCB
-        /// sequence; a DD/FD followed by another DD/FD, or by ED, is lost and
-        /// is fetched as one byte of its own (<see cref="Z80FetchedInstruction.IsLostPrefix"/>).
+        /// Handles the <c>0xDD</c> or <c>0xFD</c> prefix path. Both have the same shape; only the prefix byte and the
+        /// target table differ.
         /// </summary>
+        /// <remarks>
+        /// A DD or FD followed by CB introduces the 4-byte DDCB or FDCB sequence. A DD or FD followed by another DD or
+        /// FD, or by ED, is lost and is fetched as one byte of its own
+        /// (<see cref="Z80FetchedInstruction.IsLostPrefix"/>).
+        /// </remarks>
+        /// <param name="di">
+        /// The record to fill.
+        /// </param>
+        /// <param name="address">
+        /// Address of the first byte of the instruction.
+        /// </param>
+        /// <param name="isDD">
+        /// True for the prefix DD, false for FD.
+        /// </param>
         private void FetchDdOrFd(Z80FetchedInstruction di, uint address, bool isDD)
         {
             di.HasPrefix = true;
@@ -152,7 +181,15 @@ namespace RetroCore.CPU.Z80
             FetchOperandAfterOpcode(di, address);
         }
 
-        /// <summary>Handle the <c>0xED</c> prefix path — 2-byte minimum. Unregistered entries are 2-byte NOPs.</summary>
+        /// <summary>
+        /// Handle the <c>0xED</c> prefix path — 2-byte minimum. Unregistered entries are 2-byte NOPs.
+        /// </summary>
+        /// <param name="di">
+        /// The record to fill.
+        /// </param>
+        /// <param name="address">
+        /// Address of the first byte of the instruction.
+        /// </param>
         private void FetchEd(Z80FetchedInstruction di, uint address)
         {
             di.HasPrefix = true;
@@ -175,6 +212,12 @@ namespace RetroCore.CPU.Z80
         /// address so the debugger / call-stack tracker can follow relative
         /// jumps.
         /// </summary>
+        /// <param name="di">
+        /// The record to fill.
+        /// </param>
+        /// <param name="address">
+        /// Address of the first byte of the instruction.
+        /// </param>
         private void FetchOperandAfterOpcode(Z80FetchedInstruction di, uint address)
         {
             Z80Instruction? inst = di.Instruction;

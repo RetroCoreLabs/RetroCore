@@ -10,15 +10,18 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// Z80-specific flag-computation helpers. The Z80 has a richer flag set
-    /// than the 8080 — N (add/sub), P/V (parity OR overflow depending on
-    /// instruction family), and X/U (undocumented copies of result bits 3
-    /// and 5) all need separate bookkeeping. Getting these right is the
-    /// difference between a CPU that boots CP/M and one that passes zexall.
+    /// Z80-specific flag-computation helpers.
     /// </summary>
+    /// <remarks>
+    /// The Z80 has a richer flag set than the 8080 — N (add/sub), P/V (parity OR overflow depending on instruction
+    /// family), and X/U (undocumented copies of result bits 3 and 5) all need separate bookkeeping. Getting these right
+    /// is the difference between a CPU that boots CP/M and one that passes zexall.
+    /// </remarks>
     public partial class Z80Instructionset
     {
-        /// <summary>Parity lookup — byte index, value 1 when the byte has an even number of 1 bits.</summary>
+        /// <summary>
+        /// Parity lookup — byte index, value 1 when the byte has an even number of 1 bits.
+        /// </summary>
         private static readonly byte[] s_parity = new byte[256];
 
         static Z80Instructionset()
@@ -33,12 +36,17 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Apply the standard SZ53P flag set (Sign / Zero / bits 5+3 / Parity)
-        /// from an 8-bit result. Used by AND / OR / XOR / CP-like operations
-        /// where N = 0 and the P/V flag is parity (not overflow).
+        /// Sets S, Z, bits 5 and 3, and P as parity from an 8-bit result, and clears H, N and C.
         /// </summary>
+        /// <remarks>
+        /// Used by AND, OR, XOR and DAA, where P/V is the parity and not the overflow; AND and DAA then add the flags
+        /// of their own.
+        /// </remarks>
+        /// <param name="result">
+        /// The result.
+        /// </param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void SetFlags_SZ53P(byte result)
+        internal void SetLogicFlags(byte result)
         {
             Z80Flags f = Z80Flags.None;
             if ((result & 0x80) != 0) f |= Z80Flags.S;
@@ -49,9 +57,23 @@ namespace RetroCore.CPU.Z80
             _regs.State.F = f;
         }
 
-        /// <summary>Apply SZ53 + N (no carry/parity) — used by INR / DCR where C is preserved but everything else is derived from the result.</summary>
+        /// <summary>
+        /// Sets the flags of an 8-bit INC or DEC: C is preserved, everything else follows from the result.
+        /// </summary>
+        /// <param name="result">
+        /// The result.
+        /// </param>
+        /// <param name="halfCarry">
+        /// True on a carry or borrow between bits 3 and 4.
+        /// </param>
+        /// <param name="overflow">
+        /// True on signed overflow.
+        /// </param>
+        /// <param name="isSub">
+        /// True for DEC, which sets N.
+        /// </param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void SetFlags_SZ53_Preserve_C(byte result, bool halfCarry, bool overflow, bool isSub)
+        internal void SetIncrementFlags(byte result, bool halfCarry, bool overflow, bool isSub)
         {
             Z80Flags f = _regs.State.F & Z80Flags.C;  // preserve carry
             if ((result & 0x80) != 0) f |= Z80Flags.S;
@@ -65,10 +87,23 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Compute flags after an 8-bit ADD / ADC. Sets S/Z/H/P (overflow) /
-        /// N=0 / C / X / U correctly for ADD and ADC (where carry-in is either
-        /// 0 or the current C flag).
+        /// Adds two bytes and sets the flags of ADD and ADC.
         /// </summary>
+        /// <remarks>
+        /// Sets S, Z, H, P (overflow), N = 0, C, X and U.
+        /// </remarks>
+        /// <param name="a">
+        /// The accumulator.
+        /// </param>
+        /// <param name="b">
+        /// The other operand.
+        /// </param>
+        /// <param name="carryIn">
+        /// 0 for ADD, the C flag for ADC.
+        /// </param>
+        /// <returns>
+        /// The sum.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte AluAdd8(byte a, byte b, int carryIn)
         {
@@ -90,7 +125,24 @@ namespace RetroCore.CPU.Z80
             return r;
         }
 
-        /// <summary>Compute flags after an 8-bit SUB / SBC / CP. Sets S/Z/H/P (overflow) / N=1 / C / X / U.</summary>
+        /// <summary>
+        /// Subtracts two bytes and sets the flags of SUB, SBC and CP.
+        /// </summary>
+        /// <remarks>
+        /// Sets S, Z, H, P (overflow), N = 1, C, X and U.
+        /// </remarks>
+        /// <param name="a">
+        /// The accumulator.
+        /// </param>
+        /// <param name="b">
+        /// The other operand.
+        /// </param>
+        /// <param name="borrowIn">
+        /// 0 for SUB and CP, the C flag for SBC.
+        /// </param>
+        /// <returns>
+        /// The difference.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte AluSub8(byte a, byte b, int borrowIn)
         {
@@ -108,7 +160,21 @@ namespace RetroCore.CPU.Z80
             return r;
         }
 
-        /// <summary>Flag update for ADD HL,rp (16-bit add). Only H and C and N change; S/Z/P preserved. Sets X/U from the high byte of the result.</summary>
+        /// <summary>
+        /// Adds two words and sets the flags of ADD HL,rp.
+        /// </summary>
+        /// <remarks>
+        /// Only H, C and N change, and X and U, which come from the high byte of the result; S, Z and P are preserved.
+        /// </remarks>
+        /// <param name="a">
+        /// HL.
+        /// </param>
+        /// <param name="b">
+        /// The register pair.
+        /// </param>
+        /// <returns>
+        /// The sum.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal ushort AluAdd16(ushort a, ushort b)
         {
@@ -125,53 +191,102 @@ namespace RetroCore.CPU.Z80
             return r;
         }
 
-        /// <summary>INR 8-bit — increment with flag update; carry is preserved.</summary>
+        /// <summary>
+        /// Adds one to a byte and sets the flags of INC; C is preserved.
+        /// </summary>
+        /// <param name="v">
+        /// The value.
+        /// </param>
+        /// <returns>
+        /// The value plus one.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte AluInc8(byte v)
         {
             byte r = (byte)(v + 1);
             bool halfCarry = (v & 0x0F) == 0x0F;
             bool overflow = v == 0x7F;
-            SetFlags_SZ53_Preserve_C(r, halfCarry, overflow, isSub: false);
+            SetIncrementFlags(r, halfCarry, overflow, isSub: false);
             return r;
         }
 
-        /// <summary>DCR 8-bit — decrement with flag update; carry is preserved.</summary>
+        /// <summary>
+        /// Takes one from a byte and sets the flags of DEC; C is preserved.
+        /// </summary>
+        /// <param name="v">
+        /// The value.
+        /// </param>
+        /// <returns>
+        /// The value minus one.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte AluDec8(byte v)
         {
             byte r = (byte)(v - 1);
             bool halfCarry = (v & 0x0F) == 0;
             bool overflow = v == 0x80;
-            SetFlags_SZ53_Preserve_C(r, halfCarry, overflow, isSub: true);
+            SetIncrementFlags(r, halfCarry, overflow, isSub: true);
             return r;
         }
 
-        /// <summary>AND — sets S/Z/P (parity) / H=1 / N=0 / C=0 / X+U from result.</summary>
+        /// <summary>
+        /// Runs AND: sets S, Z, P (parity), H = 1, N = 0, C = 0, and X and U from the result.
+        /// </summary>
+        /// <param name="a">
+        /// The accumulator.
+        /// </param>
+        /// <param name="b">
+        /// The other operand.
+        /// </param>
+        /// <returns>
+        /// The result.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte AluAnd(byte a, byte b)
         {
             byte r = (byte)(a & b);
-            SetFlags_SZ53P(r);
+            SetLogicFlags(r);
             _regs.State.F |= Z80Flags.H;   // AND sets H
             return r;
         }
 
-        /// <summary>XOR — sets S/Z/P (parity) / H=0 / N=0 / C=0 / X+U from result.</summary>
+        /// <summary>
+        /// Runs XOR: sets S, Z, P (parity), H = 0, N = 0, C = 0, and X and U from the result.
+        /// </summary>
+        /// <param name="a">
+        /// The accumulator.
+        /// </param>
+        /// <param name="b">
+        /// The other operand.
+        /// </param>
+        /// <returns>
+        /// The result.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte AluXor(byte a, byte b)
         {
             byte r = (byte)(a ^ b);
-            SetFlags_SZ53P(r);
+            SetLogicFlags(r);
             return r;
         }
 
-        /// <summary>OR — sets S/Z/P (parity) / H=0 / N=0 / C=0 / X+U from result.</summary>
+        /// <summary>
+        /// Runs OR: sets S, Z, P (parity), H = 0, N = 0, C = 0, and X and U from the result.
+        /// </summary>
+        /// <param name="a">
+        /// The accumulator.
+        /// </param>
+        /// <param name="b">
+        /// The other operand.
+        /// </param>
+        /// <returns>
+        /// The result.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte AluOr(byte a, byte b)
         {
             byte r = (byte)(a | b);
-            SetFlags_SZ53P(r);
+            SetLogicFlags(r);
             return r;
         }
     }

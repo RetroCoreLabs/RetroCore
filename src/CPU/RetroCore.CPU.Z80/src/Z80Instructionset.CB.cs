@@ -8,30 +8,34 @@
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// CB-prefix dispatch — rotate / shift / bit-manipulation group. All 256
-    /// CB slots are populated. Layout follows Zilog's programmer's manual:
-    /// <list type="table">
-    ///   <item><term>0x00-0x07</term><description>RLC r</description></item>
-    ///   <item><term>0x08-0x0F</term><description>RRC r</description></item>
-    ///   <item><term>0x10-0x17</term><description>RL  r</description></item>
-    ///   <item><term>0x18-0x1F</term><description>RR  r</description></item>
-    ///   <item><term>0x20-0x27</term><description>SLA r</description></item>
-    ///   <item><term>0x28-0x2F</term><description>SRA r</description></item>
-    ///   <item><term>0x30-0x37</term><description>SLL r (undocumented — shift-left with bit0=1)</description></item>
-    ///   <item><term>0x38-0x3F</term><description>SRL r</description></item>
-    ///   <item><term>0x40-0x7F</term><description>BIT b,r (b = bits 3-5, r = bits 0-2)</description></item>
-    ///   <item><term>0x80-0xBF</term><description>RES b,r</description></item>
-    ///   <item><term>0xC0-0xFF</term><description>SET b,r</description></item>
-    /// </list>
-    /// Cycle counts: 8 T-states for reg operand, 15 for (HL) — 12 for BIT b,(HL)
-    /// because it doesn't write back.
+    /// CB-prefix dispatch: the rotate, shift and bit-manipulation group. All 256 CB slots are populated.
     /// </summary>
+    /// <remarks>
+    /// The layout follows Zilog's programmer's manual:
+    ///  - 0x00-0x07: RLC r.
+    ///  - 0x08-0x0F: RRC r.
+    ///  - 0x10-0x17: RL r.
+    ///  - 0x18-0x1F: RR r.
+    ///  - 0x20-0x27: SLA r.
+    ///  - 0x28-0x2F: SRA r.
+    ///  - 0x30-0x37: SLL r (undocumented: shift left with bit 0 = 1).
+    ///  - 0x38-0x3F: SRL r.
+    ///  - 0x40-0x7F: BIT b,r (b = bits 3-5, r = bits 0-2).
+    ///  - 0x80-0xBF: RES b,r.
+    ///  - 0xC0-0xFF: SET b,r.
+    /// <para>
+    /// Cycle counts: 8 T-states for a register operand, 15 for (HL), and 12 for BIT b,(HL) because it does not write
+    /// back.
+    /// </para>
+    /// </remarks>
     public partial class Z80Instructionset
     {
         private static readonly string[] s_cbRegNames = { "B", "C", "D", "E", "H", "L", "(HL)", "A" };
         private static readonly string[] s_cbRotShiftNames = { "RLC", "RRC", "RL", "RR", "SLA", "SRA", "SLL", "SRL" };
 
-        /// <summary>Register every CB-prefix instruction. Called from <see cref="initializeInstructions"/>.</summary>
+        /// <summary>
+        /// Register every CB-prefix instruction. Called from <see cref="InitializeInstructions"/>.
+        /// </summary>
         private void RegisterCBPrefix()
         {
             // 0x00-0x3F — rotates / shifts

@@ -13,20 +13,23 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests
 {
     /// <summary>
-    /// The Z80 instruction exerciser (zexall/zexdoc), the industry-standard
-    /// Z80 correctness benchmark by Frank Cringle, ported from the legacy
-    /// <c>Emulated.Tests/Z80/cpu_tests</c> directory.
-    /// <list type="bullet">
-    /// <item><description><b>zexdoc.com</b> — documented Z80 instructions only. Faster (≈few minutes).</description></item>
-    /// <item><description><b>zexall.com</b> — all Z80 instructions including undocumented behaviors. Full ≈10+ minutes.</description></item>
-    /// </list>
-    /// The two files are not kept in the source code: each test reads its file from
-    /// <c>&lt;data folder&gt;/TestData/CpmPrograms</c> and fails when it is not there.
-    /// Both run as standard CP/M <c>.COM</c> programs loaded at <c>$0100</c>;
-    /// the same minimal BDOS shim from <c>Cpu8080CpmDiagnosticTests</c> applies.
-    /// zexall/zexdoc print one line per sub-test ending with "OK" (success)
-    /// or "ERROR" (mismatch against the hardware reference table).
+    /// The Z80 instruction exerciser (zexall and zexdoc) by Frank Cringle, the industry-standard benchmark of Z80
+    /// correctness.
     /// </summary>
+    /// <remarks>
+    /// The two programs:
+    ///  - zexdoc.com: documented Z80 instructions only.
+    ///  - zexall.com: all Z80 instructions, including undocumented behaviour.
+    /// <para>
+    /// The two files are not kept in the source code: each test reads its file from <c>TestData/CpmPrograms</c> in the
+    /// data folder and fails when it is not there. Both run as standard CP/M <c>.COM</c> programs loaded at
+    /// <c>$0100</c>, with the same minimal BDOS as in <c>Cpu8080CpmDiagnosticTests</c>.
+    /// </para>
+    /// <para>
+    /// The programs print one line per sub-test that ends with "OK" (success) or "ERROR" (mismatch against the hardware
+    /// reference table).
+    /// </para>
+    /// </remarks>
     [TestFixture]
     [Category("CpmDiagnostics")]
     public class CpuZ80CpmDiagnosticTests
@@ -47,8 +50,8 @@ namespace RetroCore.CPU.Z80.Tests
         private const long MaxInstructions = 7_000_000_000L;
 
         /// <summary>
-        /// The folder of the CP/M test programs under <c>TestData</c> in the data folder
-        /// (<c>&lt;data folder&gt;/TestData/CpmPrograms</c>). The 8080 and CPM80 tests use the same one.
+        /// The folder of the CP/M test programs under <c>TestData</c> in the data folder. The 8080 and CPM80 tests use
+        /// the same one.
         /// </summary>
         private const string CpmProgramsArea = "CpmPrograms";
 
@@ -74,6 +77,9 @@ namespace RetroCore.CPU.Z80.Tests
         /// Run one of the two programs to its own end and check its text: "Tests complete" is
         /// printed after the last of the 67 instruction groups, and each group ends in OK.
         /// </summary>
+        /// <param name="comFileName">
+        /// Name of the program file.
+        /// </param>
         private static void AssertEveryGroupIsRight(string comFileName)
         {
             string output = RunDiagnostic(comFileName);
@@ -84,9 +90,15 @@ namespace RetroCore.CPU.Z80.Tests
         }
 
         /// <summary>
-        /// Run a CP/M program until it ends itself (warm boot or BDOS call 0) and return what it
-        /// printed. Running out of <see cref="MaxInstructions"/> fails the test.
+        /// Runs a CP/M program until it ends itself (warm boot or BDOS call 0). Running out of
+        /// <see cref="MaxInstructions"/> fails the test.
         /// </summary>
+        /// <param name="comFileName">
+        /// Name of the program file.
+        /// </param>
+        /// <returns>
+        /// What the program printed.
+        /// </returns>
         private static string RunDiagnostic(string comFileName)
         {
             // The exerciser programs are other people's work and are not kept in the source

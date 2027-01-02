@@ -8,20 +8,25 @@
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// DDCB- and FDCB-prefix dispatch — 4-byte instructions of the form
-    /// <c>DD CB d op</c> / <c>FD CB d op</c>. Semantics:
-    /// <list type="bullet">
-    ///   <item><description>Rotate / shift (IX+d) / (IY+d) — 23 T-states. Some encodings also store the result in a register (undocumented).</description></item>
-    ///   <item><description>BIT b,(IX+d) / BIT b,(IY+d) — 20 T-states.</description></item>
-    ///   <item><description>RES b,(IX+d) / SET b,(IX+d) — 23 T-states. Some encodings also copy the result into a register (undocumented).</description></item>
-    /// </list>
-    /// Opcode layout mirrors the CB table — bits 0..2 are "register" (though
-    /// for DDCB / FDCB we always use the indexed memory target, ignoring the
-    /// register-copy quirk unless tests exercise it).
+    /// DDCB- and FDCB-prefix dispatch: 4-byte instructions of the form <c>DD CB d op</c> and <c>FD CB d op</c>.
     /// </summary>
+    /// <remarks>
+    /// What they do:
+    ///  - Rotate and shift (IX+d) and (IY+d): 23 T-states. Some encodings also store the result in a register
+    ///    (undocumented).
+    ///  - BIT b,(IX+d) and BIT b,(IY+d): 20 T-states.
+    ///  - RES b,(IX+d) and SET b,(IX+d), and the same with IY: 23 T-states. Some encodings also copy the result into a
+    ///    register (undocumented).
+    /// <para>
+    /// The opcode layout mirrors the CB table, but the operand is always the indexed memory byte. Bits 0 to 2 name the
+    /// register that also gets the result; 6 means no copy, and BIT ignores them.
+    /// </para>
+    /// </remarks>
     public partial class Z80Instructionset
     {
-        /// <summary>Register every DDCB and FDCB handler. Called from <see cref="initializeInstructions"/>.</summary>
+        /// <summary>
+        /// Register every DDCB and FDCB handler. Called from <see cref="InitializeInstructions"/>.
+        /// </summary>
         private void RegisterDDCBFDCBPrefix()
         {
             RegisterCBIndexed(isIY: false);

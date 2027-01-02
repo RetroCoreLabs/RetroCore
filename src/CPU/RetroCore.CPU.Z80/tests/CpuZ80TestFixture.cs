@@ -17,110 +17,150 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests
 {
     /// <summary>
-    /// Shared base for Z80 per-opcode single-step test fixtures. Mirrors the
-    /// 8080 <c>Cpu8080TestFixture</c> pattern: each derived fixture covers one
-    /// instruction category (Root / CB / DD / ED / FD / DDCB / FDCB) and runs
-    /// tests that <b>set pre-values on registers and memory, execute one
-    /// instruction, then assert post-values on registers, memory, flags, and
-    /// exact cycle count</b>.
-    ///
-    /// <para>Handler commits add parameterized tests via <c>[TestCase]</c> to
-    /// cover each register / bit-position variant from one method body — same
-    /// technique that kept the 8080 test file to 56 tests covering 200+ opcodes.</para>
+    /// Shared base of the Z80 single-step test fixtures, each of which covers one instruction category (root, CB, DD,
+    /// ED, FD, DDCB, FDCB).
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A test sets values in registers and memory, executes one instruction, then asserts registers, memory, flags and
+    /// the exact cycle count. The 8080 tests follow the same pattern with <c>Cpu8080TestFixture</c>.
+    /// </para>
+    /// <para>
+    /// Parameterized tests with <c>[TestCase]</c> cover each register or bit position from one method body.
+    /// </para>
+    /// </remarks>
     public abstract class CpuZ80TestFixture
     {
-        /// <summary>CPU under test — freshly constructed by <see cref="SetUp"/> before every test.</summary>
-        protected CpuZ80 cpu = null!;
+        /// <summary>
+        /// CPU under test — freshly constructed by <see cref="SetUp"/> before every test.
+        /// </summary>
+        protected CpuZ80 Cpu = null!;
 
-        /// <summary>Flat 64 KB RAM bus. Tests load opcode bytes here before executing.</summary>
-        protected TestBus bus = null!;
+        /// <summary>
+        /// Flat 64 KB RAM bus. Tests load opcode bytes here before executing.
+        /// </summary>
+        protected TestBus Bus = null!;
 
-        /// <summary>Fresh CPU + bus per test. PC starts at 0x0000, SP at 0xFF00; derived tests override before calling <see cref="LoadAndExecute"/>.</summary>
+        /// <summary>
+        /// Makes a fresh CPU and bus for each test. PC starts at 0x0000 and SP at 0xFF00; derived tests override them
+        /// before they call <see cref="LoadAndExecute"/>.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
-            bus = new TestBus();
-            cpu = new CpuZ80(bus);
-            cpu.Reset();
-            cpu.Registers.PC = 0x0000;
-            cpu.Registers.SP = 0xFF00;
+            Bus = new TestBus();
+            Cpu = new CpuZ80(Bus);
+            Cpu.Reset();
+            Cpu.Registers.PC = 0x0000;
+            Cpu.Registers.SP = 0xFF00;
         }
 
         /// <summary>
-        /// Load <paramref name="program"/> bytes at <c>0x0000</c>, point PC at
-        /// 0x0000, and (in future turns once <c>ExecuteOne</c> is wired) run
-        /// exactly one instruction. Currently returns the fetched-instruction
-        /// record so tests can assert the fetch pipeline decodes prefixes
-        /// correctly.
+        /// Loads <paramref name="program"/> at <c>0x0000</c>, points PC there and fetches one instruction without
+        /// running it.
         /// </summary>
+        /// <param name="program">
+        /// The bytes of the program.
+        /// </param>
+        /// <returns>
+        /// The fetched-instruction record, so a test can assert how the fetch pipeline decodes prefixes.
+        /// </returns>
         protected Z80FetchedInstruction? LoadAndFetch(params byte[] program)
         {
-            for (int i = 0; i < program.Length; i++) bus.Memory[i] = program[i];
-            cpu.Registers.PC = 0x0000;
-            return cpu.FetchInstruction(0x0000);
+            for (int i = 0; i < program.Length; i++) Bus.Memory[i] = program[i];
+            Cpu.Registers.PC = 0x0000;
+            return Cpu.FetchInstruction(0x0000);
         }
 
         /// <summary>
-        /// Load <paramref name="program"/> into memory at <c>0x0000</c>, point
-        /// PC there, and execute exactly one instruction via
-        /// <c>cpu.ExecuteOne()</c>. Returns the cycle count the CPU reported
-        /// for that instruction — tests assert against this against the Z80
-        /// cycle table at pastraiser.com.
+        /// Loads <paramref name="program"/> at <c>0x0000</c>, points PC there and executes exactly one instruction via
+        /// <c>Cpu.ExecuteOne()</c>.
         /// </summary>
+        /// <param name="program">
+        /// The bytes of the program.
+        /// </param>
+        /// <returns>
+        /// The cycle count the CPU reported, which tests compare with the Z80 cycle table at pastraiser.com.
+        /// </returns>
         protected int LoadAndExecute(params byte[] program)
         {
-            for (int i = 0; i < program.Length; i++) bus.Memory[i] = program[i];
-            cpu.Registers.PC = 0x0000;
-            return cpu.ExecuteOne();
+            for (int i = 0; i < program.Length; i++) Bus.Memory[i] = program[i];
+            Cpu.Registers.PC = 0x0000;
+            return Cpu.ExecuteOne();
         }
 
         /// <summary>
-        /// Set an 8-bit main register by the Z80 opcode-encoding index
-        /// (0=B, 1=C, 2=D, 3=E, 4=H, 5=L, 6=(HL), 7=A). Slot 6 is not a
-        /// register — it's the memory-via-HL pointer, and throws. Tests that
-        /// want to write through HL should do <c>bus.Memory[HL] = x</c>
-        /// themselves.
+        /// Sets an 8-bit main register by its number in an opcode.
         /// </summary>
+        /// <remarks>
+        /// 6 is not a register but the memory byte at HL, and throws. Tests that want to write through HL do
+        /// <c>Bus.Memory[HL] = x</c> themselves.
+        /// </remarks>
+        /// <param name="index">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 7 is A.
+        /// </param>
+        /// <param name="value">
+        /// The new value.
+        /// </param>
         protected void SetReg(int index, byte value)
         {
             switch (index)
             {
-                case 0: cpu.Registers.B = value; break;
-                case 1: cpu.Registers.C = value; break;
-                case 2: cpu.Registers.D = value; break;
-                case 3: cpu.Registers.E = value; break;
-                case 4: cpu.Registers.H = value; break;
-                case 5: cpu.Registers.L = value; break;
-                case 7: cpu.Registers.A = value; break;
-                default: throw new ArgumentException($"Z80 register index {index} not directly writable (6 = (HL) — use bus.Memory[HL]).");
+                case 0: Cpu.Registers.B = value; break;
+                case 1: Cpu.Registers.C = value; break;
+                case 2: Cpu.Registers.D = value; break;
+                case 3: Cpu.Registers.E = value; break;
+                case 4: Cpu.Registers.H = value; break;
+                case 5: Cpu.Registers.L = value; break;
+                case 7: Cpu.Registers.A = value; break;
+                default: throw new ArgumentException($"Z80 register index {index} not directly writable (6 = (HL) — use Bus.Memory[HL]).");
             }
         }
 
-        /// <summary>Read an 8-bit main register by the Z80 opcode-encoding index.</summary>
+        /// <summary>
+        /// Reads an 8-bit main register by its number in an opcode.
+        /// </summary>
+        /// <param name="index">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 7 is A.
+        /// </param>
+        /// <returns>
+        /// The value of the register.
+        /// </returns>
         protected byte GetReg(int index) => index switch
         {
-            0 => cpu.Registers.B,
-            1 => cpu.Registers.C,
-            2 => cpu.Registers.D,
-            3 => cpu.Registers.E,
-            4 => cpu.Registers.H,
-            5 => cpu.Registers.L,
-            7 => cpu.Registers.A,
+            0 => Cpu.Registers.B,
+            1 => Cpu.Registers.C,
+            2 => Cpu.Registers.D,
+            3 => Cpu.Registers.E,
+            4 => Cpu.Registers.H,
+            5 => Cpu.Registers.L,
+            7 => Cpu.Registers.A,
             _ => throw new ArgumentException($"Z80 register index {index} not directly readable (6 = (HL)).")
         };
 
-        /// <summary>Minimal <see cref="ISystemBus"/> for Z80 tests — flat 64 KB RAM + IO capture for <c>IN</c> / <c>OUT</c> assertions.</summary>
+        /// <summary>
+        /// Minimal <see cref="ISystemBus"/> for Z80 tests — flat 64 KB RAM + IO capture for <c>IN</c> / <c>OUT</c>
+        /// assertions.
+        /// </summary>
         public sealed class TestBus : ISystemBus
         {
             public IReadOnlyList<IMemorySpace>? MemorySpaces => null;
             public readonly byte[] Memory = new byte[0x10000];
 
-            /// <summary>Value returned by <c>IN</c> instructions. Tests set this before executing <c>IN A,(port)</c>.</summary>
+            /// <summary>
+            /// Value returned by <c>IN</c> instructions. Tests set this before executing <c>IN A,(port)</c>.
+            /// </summary>
             public byte IoReadValue;
-            /// <summary>Port number captured by the most recent <c>OUT</c>. Tests read this to assert the opcode addressed the right port.</summary>
+
+            /// <summary>
+            /// Port number captured by the most recent <c>OUT</c>. Tests read this to assert the opcode addressed the
+            /// right port.
+            /// </summary>
             public ushort LastIoPort;
-            /// <summary>Byte captured by the most recent <c>OUT</c>.</summary>
+
+            /// <summary>
+            /// Byte captured by the most recent <c>OUT</c>.
+            /// </summary>
             public byte LastIoValue;
 
             public byte ReadMemory(uint address) => Memory[address & 0xFFFF];
@@ -165,13 +205,11 @@ namespace RetroCore.CPU.Z80.Tests
             public void AttachIODevice(IIODevice device) { }
             public void DetachDevice(string deviceName) { }
             public void EnableIOPortLogging(bool enabled = true) { }
-#pragma warning disable CS0067
-            public event IOPortLogHandler? IOPortAccessed;
-            public event MemoryAccessedHandler? MemoryAccessed;
-            public event IOAccessedHandler? IOAccessed;
-            public event CartridgeChangedHandler? CartridgeInserted;
-            public event CartridgeChangedHandler? CartridgeRemoved;
-#pragma warning restore CS0067
+            public event IOPortLogHandler? IOPortAccessed { add { } remove { } }
+            public event MemoryAccessedHandler? MemoryAccessed { add { } remove { } }
+            public event IOAccessedHandler? IOAccessed { add { } remove { } }
+            public event CartridgeChangedHandler? CartridgeInserted { add { } remove { } }
+            public event CartridgeChangedHandler? CartridgeRemoved { add { } remove { } }
             public void AttachGraphicChip(IChip chip, double frequency, string name, bool frequencyExplicitlySet) { }
             public void InsertCartridge(ICartridge cartridge) { }
             public void RemoveCartridge() { }
