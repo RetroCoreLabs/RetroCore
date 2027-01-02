@@ -942,5 +942,71 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 Assert.That(result[i], Is.EqualTo(i < doublings ? count >> (i + 1) : Untouched), "table word " + i);
             }
         }
+
+        /// <summary>
+        /// Function 62B, the last pass of the transform of real numbers, with K off: the microprogram works out the cosine and the sine of
+        /// index times the step itself (016144B to 016151B) and does not read them from a table.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram (016132B to 016227B). With a the pair at X#0, b the pair at X#1 and s the scale in AM#1, it forms
+        /// p = (a.re + b.re) s, q = (a.im - b.im) s, r = (a.im + b.im) s and t = (b.re - a.re) s, and stores
+        /// (p + c r - d t, q + c t + d r) in the place of a and (p - c r + d t, c t + d r - q) in the place of b, where c and d are the cosine
+        /// and the sine of X#0 times AM#3, both with the other sign when AM#2 is not negative (016152B to 016155B). X#0 then goes up and
+        /// X#1 down, until X#0 has reached X#2.
+        /// </remarks>
+        /// <param name="direction">
+        /// What AM#2 holds.
+        /// </param>
+        [TestCase(-1.0)]
+        [TestCase(1.0)]
+        public void RealTransformLastPass_WorksOutItsSines(double direction)
+        {
+            const double Step = 0.3;
+            const double Scale = 0.5;
+            double[] d = [1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
+            OracleRunner.MemCell[] memory = new OracleRunner.MemCell[17];
+            OracleRunner.MemCell[] check = new OracleRunner.MemCell[16];
+            memory[16] = new OracleRunner.MemCell(Block, 4, VA);
+            for (int i = 0; i < 16; i++)
+            {
+                memory[i] = new OracleRunner.MemCell(VA + (uint)(4 * i), 4, Float500.FromDouble(d[i], out _, out _));
+                check[i] = new OracleRunner.MemCell(VA + (uint)(4 * i), 4, 0);
+            }
+
+            OracleState seed = new OracleState { B = Local, R = 0x32, K = 0 };
+            seed.X[0] = 1;
+            seed.X[1] = 7;
+            seed.X[2] = 4;
+            seed.A[1] = Float500.FromDouble(Scale, out _, out _);
+            seed.A[2] = Float500.FromDouble(direction, out _, out _);
+            seed.A[3] = Float500.FromDouble(Step, out _, out _);
+            int worked = 0;
+            OracleState after = OracleRunner.RunMicroOnly([0xFF, 0x4F, 0x45], seed, memory, check, out uint[] values, budgetOverride: 200000,
+                microInspect: cpu => worked = cpu.ExecCount[0x1C64] + cpu.ExecCount[0x1C69]);
+            Assert.That(worked, Is.EqualTo(6), "016144B and 016151B, once for each pair");
+            Assert.That(after.X[0], Is.EqualTo(4u));
+            Assert.That(after.X[1], Is.EqualTo(4u));
+
+            double[] expected = (double[])d.Clone();
+            for (int low = 1, high = 7; low < 4; low++, high--)
+            {
+                double sign = direction < 0 ? 1 : -1;
+                double c = sign * Math.Cos(low * Step);
+                double s = sign * Math.Sin(low * Step);
+                double p = (d[2 * low] + d[2 * high]) * Scale;
+                double q = (d[2 * low + 1] - d[2 * high + 1]) * Scale;
+                double r = (d[2 * low + 1] + d[2 * high + 1]) * Scale;
+                double t = (d[2 * high] - d[2 * low]) * Scale;
+                expected[2 * low] = p + c * r - s * t;
+                expected[2 * low + 1] = q + c * t + s * r;
+                expected[2 * high] = p - c * r + s * t;
+                expected[2 * high + 1] = c * t + s * r - q;
+            }
+
+            for (int i = 0; i < 16; i++)
+            {
+                Assert.That(Float500.ToDouble(values[i]), Is.EqualTo(expected[i]).Within(2e-5), $"word {i}");
+            }
+        }
     }
 }
