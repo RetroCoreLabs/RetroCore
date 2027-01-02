@@ -1994,14 +1994,6 @@ Arguments:
  - `slot` (optional) — Slot id to override (e.g. system, video). Omit to just list slots.
  - `path` (optional) — File to load into the slot. Required when <slot> is given.
 
-### `machine.rom.download`
-
-Fetch the free ROM files known for the attached machine's missing ROMs, or for one slot: machine.rom.download <slot>.
-
-Arguments:
-
- - `slot` (optional) — Slot to fill. Omit for every missing ROM.
-
 ### `machine.run`
 
 Start / resume the attached machine's CPU. No-op when already running.
@@ -3126,10 +3118,6 @@ Arguments:
 ### `ui.settings.cancel`
 
 The Settings tab's Cancel button: throws away the changes made there since the last save. Window app only.
-
-### `ui.roms.open`
-
-Open the ROM window of the running machine, or bring it to the front: which ROMs it needs, which are missing, and a button that fetches a free one where one is known. Window app only (machine.rom and machine.rom.download in retrocore-cli).
 
 ### `ui.settings.open`
 

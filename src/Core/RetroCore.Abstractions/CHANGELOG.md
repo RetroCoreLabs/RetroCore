@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
-### Added - free ROM files a machine can be started with (2027-01-02)
-- `MachineFreeRomAttribute` names, next to a machine's ROM slot, a free file that fills it: name, licence, project page,
-  address, size and SHA-256.
-
 ### Added - write-only registers that tools can show
 - `ChipRegisterBitsAttribute.DebugReadGivesWrittenValue`: a write-only register whose debug read gives the value last
   written is shown by the chip tools. Without it a write-only register stays hidden, because a command register often
