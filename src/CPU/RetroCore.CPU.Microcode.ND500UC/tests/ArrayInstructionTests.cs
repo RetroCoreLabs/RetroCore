@@ -583,5 +583,65 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(result[0], Is.EqualTo(result[2]).And.Not.EqualTo(Untouched), "the elements before and after, both of the angle 0");
             Assert.That((result[1] == 0, seen != 0), Is.EqualTo((tooLarge, tooLarge)));
         }
+
+        /// <summary>
+        /// To IBM numbers, function 17B: four powers of two in a row, one for each place the binary exponent can have inside a hexadecimal digit.
+        /// </summary>
+        [Test]
+        public void ToIbm_EveryPlaceInADigit()
+        {
+            Check(0x0F, [VA, 1, VC, 1, 4], F(1, 2, 4, 8), [], [0x41100000, 0x41200000, 0x41400000, 0x41800000]);
+        }
+
+        /// <summary>
+        /// To IBM numbers at the upper end: an IBM number goes to 16 to the power 63, which is 2 to the power 252, and this machine's numbers go further.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram: the exponent is made in the top byte together with the sign, and the word that sees that it is too large looks
+        /// for an overflow of that sum as a number with a sign (013667B). A positive number that is too large gives the largest IBM number (013664B,
+        /// 013665B). For a negative one the sum goes round to zero without such an overflow, and the result is a small positive number.
+        /// </remarks>
+        /// <param name="number">
+        /// The number, in this machine's format.
+        /// </param>
+        /// <param name="expected">
+        /// The IBM number.
+        /// </param>
+        [TestCase(0x7F000000u, 0x7F800000u, Description = "2 to the power 251, the largest power that fits")]
+        [TestCase(0xFF000000u, 0xFF800000u, Description = "the same, negative")]
+        [TestCase(0x7F400000u, 0x7FFFFFFFu, Description = "2 to the power 252")]
+        [TestCase(0x7FC00000u, 0x7FFFFFFFu, Description = "2 to the power 254")]
+        [TestCase(0xFF400000u, 0x00100000u, Description = "minus 2 to the power 252")]
+        public void ToIbm_AtTheUpperEnd(uint number, uint expected)
+        {
+            uint[] result = Run(0xFF4F, 0x0F, [VA, 1, VC, 1, 3], [F(1), number, F(1)], [], 3);
+            Assert.That((result[0].ToString("X8"), result[1].ToString("X8"), result[2].ToString("X8")), Is.EqualTo(("41100000", expected.ToString("X8"), "41100000")));
+        }
+
+        /// <summary>
+        /// From IBM numbers, function 20B, with every first digit of the fraction: the microprogram has a word for each (013732B to 013750B).
+        /// </summary>
+        [Test]
+        public void FromIbm_EveryFirstDigit()
+        {
+            uint[] ibm = new uint[15];
+            double[] values = new double[15];
+            for (uint digit = 1; digit < 16; digit++)
+            {
+                ibm[digit - 1] = 0x41000000 | (digit << 20);
+                values[digit - 1] = digit;
+            }
+
+            Check(0x10, [VA, 1, VC, 1, 15], ibm, [], F(values));
+        }
+
+        /// <summary>
+        /// From an IBM number whose first digit is zero and which is not zero itself: the result is the largest number, with the sign (013731B).
+        /// </summary>
+        [Test]
+        public void FromIbm_FirstDigitZero()
+        {
+            Check(0x10, [VA, 1, VC, 1, 3], [0x41000000, 0xC1012345, 0x41100000], [], [0x7FFFFFFF, 0xFFFFFFFF, F(1)]);
+        }
     }
 }
