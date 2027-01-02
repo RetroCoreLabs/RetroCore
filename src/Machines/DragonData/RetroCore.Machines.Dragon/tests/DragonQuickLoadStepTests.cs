@@ -207,8 +207,7 @@ namespace RetroCore.Machines.Dragon.Tests
         /// CLOADM gives the same bytes in memory with quick load on and off, on each machine.
         /// </summary>
         /// <remarks>
-        /// Not in the 64K map of the Dragon 64: its BASIC is started with EXEC 48000, which answers ?FC ERROR on this
-        /// machine today, so no BASIC runs from the second ROM. The four routines of that ROM are checked one by one.
+        /// In the 64K map of the Dragon 64 the BASIC that loads is the copy of the second ROM in RAM.
         /// </remarks>
         /// <param name="which">
         /// The machine and its map.
@@ -220,12 +219,46 @@ namespace RetroCore.Machines.Dragon.Tests
         [TestCase(Dragon32, true)]
         [TestCase(Dragon64Map32, false)]
         [TestCase(Dragon64Map32, true)]
+        [TestCase(Dragon64Map64, false)]
+        [TestCase(Dragon64Map64, true)]
         public void Cloadm_LoadsTheProgram(string which, bool quickLoad)
         {
             byte[] program = CasQuickLoadCheck.TestProgram(3000);
             QuickLoadMachine machine = Maker(which)();
             machine.SetQuickLoad(quickLoad);
             CasQuickLoadCheck.LoadMachineCode(machine, CasQuickLoadCheck.MachineCodeTape("WHOLE", program, LoadAddress), program, LoadAddress);
+        }
+
+        /// <summary>
+        /// In the 64K map the BASIC is in RAM, where a program can change it: a tape routine with one other byte is
+        /// not done in one step, the CPU runs what is there.
+        /// </summary>
+        [Test]
+        public void RoutineChangedInRam_IsRunByTheCpu()
+        {
+            const ushort Stack = 0x3E00;
+            const ushort ReturnTo = 0x3010;
+            QuickLoadMachine machine = MakeDragon64In64KMode();
+            machine.SetQuickLoad(true);
+            CasQuickLoadCheck.PutTapeIn(machine, CasQuickLoadCheck.MachineCodeTape("RAM", CasQuickLoadCheck.TestProgram(300), LoadAddress));
+            RetroCore.Abstractions.ISystemBus bus = machine.Machine.Bus;
+            bus.WriteMemory(0xFF21, (byte)(bus.ReadMemory(0xFF21) | 0x08));   // the motor relay: the tape plays
+            Assert.That(machine.Cassette.IsPlaying, Is.True, "the tape plays");
+            ushort bitIn = machine.Loader.Routines!.BitIn;
+
+            // The routine as the bootstrap copied it: one step, and the CPU is back at the caller.
+            CallBitIn(machine, bitIn, Stack, ReturnTo);
+            Assert.That(machine.Machine.Run(1), Is.EqualTo(1));
+            Assert.That(machine.Cpu.Registers.PC, Is.EqualTo((uint)ReturnTo), "the unchanged routine is done in one step");
+
+            // DECB ($5A) at the fifth byte of CasBitIn made INCB ($5C): the CPU runs the BSR the routine starts
+            // with, and stands inside the read routine in front of CasBitIn.
+            Assert.That(bus.ReadMemory((uint)(bitIn + 4)), Is.EqualTo(0x5A), "DECB, as in the listing");
+            bus.WriteMemory((uint)(bitIn + 4), 0x5C);
+            CallBitIn(machine, bitIn, Stack, ReturnTo);
+            Assert.That(machine.Machine.Run(1), Is.EqualTo(1));
+            Assert.That(machine.Cpu.Registers.PC, Is.LessThan((uint)bitIn).And.GreaterThanOrEqualTo((uint)(bitIn - 0x1B)),
+                "the changed routine is run by the CPU, instruction by instruction");
         }
 
         /// <summary>
@@ -298,6 +331,7 @@ namespace RetroCore.Machines.Dragon.Tests
         /// </param>
         [TestCase(Dragon32)]
         [TestCase(Dragon64Map32)]
+        [TestCase(Dragon64Map64)]
         public void Cloadm_16KB_MachineSecondsOfTheThreeWays(string which)
         {
             byte[] program = CasQuickLoadCheck.TestProgram(16384);
@@ -333,6 +367,18 @@ namespace RetroCore.Machines.Dragon.Tests
             };
         }
 
+        // Puts the CPU at the first instruction of CasBitIn, called from returnTo, with IRQ and FIRQ masked as
+        // every caller in the ROM has them.
+        private static void CallBitIn(QuickLoadMachine machine, ushort bitIn, ushort stack, ushort returnTo)
+        {
+            machine.Machine.Bus.WriteMemory(stack, (byte)(returnTo >> 8));
+            machine.Machine.Bus.WriteMemory((uint)(stack + 1), (byte)(returnTo & 0xFF));
+            RetroCore.CPU.MC6809.MC6809Registers regs = machine.Cpu.Registers;
+            regs.S = stack;
+            regs.SetFlagsFromByte((byte)(regs.CalculateFlagsToByte() | 0x50));
+            regs.PC = bitIn;
+        }
+
         private static QuickLoadMachine MakeDragon32()
         {
             Dragon32Machine machine = new Dragon32Machine();
@@ -351,16 +397,25 @@ namespace RetroCore.Machines.Dragon.Tests
             return new QuickLoadMachine(machine, machine.Cassette, machine.QuickLoader);
         }
 
-        // The second ROM is mapped at $C000 when PB2 of PIA1 is an output and low. The BASIC that runs is still the
-        // one of the first ROM, so this machine is only good for calling the routines of the second ROM by hand.
+        // The 64K mode as the user starts it: EXEC 48000, which copies the second ROM to RAM at $C000 and runs its
+        // BASIC from there in the all-RAM map ("Inside the Dragon", 1983, pages 333 and 334). The bootstrap leaves
+        // PB2 of PIA1 an output and low, the second ROM selected.
         private static QuickLoadMachine MakeDragon64In64KMode()
         {
             QuickLoadMachine machine = MakeDragon64();
-            machine.Machine.Bus.WriteMemory(0xFF23, 0x00);   // control register B: the data direction register
-            machine.Machine.Bus.WriteMemory(0xFF22, 0xFF);   // port B all outputs
-            machine.Machine.Bus.WriteMemory(0xFF23, 0x04);   // control register B: the port
-            machine.Machine.Bus.WriteMemory(0xFF22, 0x00);   // PB2 low
-            Assert.That(((Dragon64Machine)machine.Machine).Rom32KModeActive, Is.False, "the second ROM is mapped");
+            Dragon64Machine dragon = (Dragon64Machine)machine.Machine;
+            CasQuickLoadCheck.Enter(dragon, "EXEC 48000\r");
+            bool started = false;
+            for (int wait = 0; wait < 60 && !started; wait++)
+            {
+                CasQuickLoadCheck.RunFrames(dragon, 10);
+                // The start message of the second ROM begins "(C) 1983" (its bytes from offset $3433); the first ROM says 1982.
+                started = dragon.ReadScreenText()[0].StartsWith("(C) 1983", StringComparison.Ordinal);
+            }
+
+            CasQuickLoadCheck.RunFrames(dragon, 20);
+            Assert.That(started, Is.True, "the start message of the second ROM, after EXEC 48000");
+            Assert.That(dragon.Rom32KModeActive, Is.False, "the second ROM is selected");
             return machine;
         }
     }

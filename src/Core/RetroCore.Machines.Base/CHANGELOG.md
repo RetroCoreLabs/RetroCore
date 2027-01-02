@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - the silence after a motor start of the cassette recorder can be given by the machine (2027-01-02)
+- `CasTape(cpuClockHz, startSilenceCycles)` takes the CPU cycles a tape gives no signal for after it starts to move.
+  The Color Computer gives the wait of Color BASIC after motor on, 65536 turns of 8 cycles (0.586 second): a tape
+  with leaders of 24 bytes now loads there, where 41 were needed. `CasTape(cpuClockHz)` keeps the half second.
+
 ### Added - quick load of tapes through the BASIC ROM, for the Dragon and the Color Computer (2027-01-02)
 - `CasRomQuickLoader` does four tape routines of the BASIC ROM in one step each: the read of a bit, the read of a byte,
   the wait after motor on and the search for the leader. `CasRomRoutines` describes the routines of one ROM and is made

@@ -27,6 +27,8 @@ namespace RetroCore.Machines.Base.Cassette
     ///  - CBU: Spectral Associates, "Color BASIC Unravelled II", in the edition revised by Walter K. Zydhek on
     ///    26 December 1999, appendix A page A2 and appendix B pages B9 to B13: the tape routines of Color BASIC 1.2
     ///    with a comment on every line.
+    ///  - CCR: Radio Shack, "CCR-81 Computer Cassette Tape Recorder", catalog number 26-1208, the owner's manual,
+    ///    page 11, "Specifications".
     /// <para><b>The file</b></para>
     /// A <c>.cas</c> file is the row of bits the computer wrote, eight to a byte, and nothing else: no header and no
     /// timing. The first bit on the tape is bit 0 of the first byte: the computer sends the least significant bit of
@@ -62,10 +64,18 @@ namespace RetroCore.Machines.Base.Cassette
     /// The computer switches the motor (TRM page 32, the relay; CBU page B12, bit 3 of <c>$FF21</c>). The tape
     /// moves while the play key is down and the motor is on. A tape that is put in has the play key down, as a
     /// recorder that stands ready beside the computer has.
-    /// CHOICE: after the tape starts to move it gives no signal for half a second. No document gives the time a
-    /// recorder needs to reach its speed; Color BASIC waits after it has switched the motor on, before it listens
-    /// or writes (CBU page B12, the loop at LA7D1 that counts the X register round once). The tests with
-    /// <c>MotorStart</c> in the Dragon and in this package depend on the half second.
+    /// After the tape starts to move it gives no signal for a time the machine sets: the wait of its ROM after
+    /// motor on. The file holds no silence, and on a real tape the silence in front of a leader is that wait: the
+    /// ROM switches the motor on, waits, and only then writes the leader (CBU page B13, WRLDR: the call of LA7CA
+    /// runs on into the loop at LA7D1 that counts the X register round once, 65536 turns of 8 CPU cycles, 0.586
+    /// second), and it waits the same time before it listens (CBU page B13, CASON, through the same LA7CA). So a
+    /// recorder that starts the same way both times gives the first bit of the leader when the ROM starts to
+    /// listen. TRM page 32 calls the silence between the name block and the second leader "approximately 0.5
+    /// seconds"; CCR page 11 gives 0.4 second as the turn on time of the recorder at record, less than the wait.
+    /// UNKNOWN: the time a recorder needs to reach its speed at play; no document seen gives it.
+    /// CHOICE: half a second for a machine that gives no time (the Dragon: its ROM waits $DA5C turns of the same
+    /// loop, 0.4997 second). The tests with <c>MotorStart</c> in the Dragon and in this package depend on the half
+    /// second.
     /// CHOICE: a bit that is cut by a stop is lost, and the tape goes on with the bit after it. No document says
     /// what a real tape gives there.
     /// <para><b>Recording</b></para>
@@ -88,7 +98,8 @@ namespace RetroCore.Machines.Base.Cassette
 
         private readonly double _clockHz;
 
-        // CPU cycles without signal after the tape starts to move: half a second (CHOICE, see the class remarks).
+        // CPU cycles without signal after the tape starts to move: the wait the machine gave, or half a second
+        // (see the class remarks, "Motor and keys").
         private readonly long _startCycles;
 
         // The tape: the first _length bytes of _bytes. _position is the byte that is fetched next, so while a byte
@@ -199,6 +210,31 @@ namespace RetroCore.Machines.Base.Cassette
         }
 
         /// <summary>
+        /// Makes a recorder with no tape in it, for a machine whose ROM waits a known time after it has switched the
+        /// motor on.
+        /// </summary>
+        /// <param name="cpuClockHz">
+        /// The CPU clock of the machine in hertz: the times given to the recorder count its cycles.
+        /// </param>
+        /// <param name="startSilenceCycles">
+        /// The CPU cycles the tape gives no signal for after it starts to move: the wait of the machine's ROM after
+        /// motor on (see the class remarks, "Motor and keys").
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="cpuClockHz"/> is not above 0, or <paramref name="startSilenceCycles"/> is below 0.
+        /// </exception>
+        public CasTape(double cpuClockHz, long startSilenceCycles)
+            : this(cpuClockHz)
+        {
+            if (startSilenceCycles < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(startSilenceCycles), startSilenceCycles, "The silence cannot be below 0.");
+            }
+
+            _startCycles = startSilenceCycles;
+        }
+
+        /// <summary>
         /// Gets or sets who is told of each change of the signal while the tape is moved on, for the sound of the
         /// tape. Null for nobody.
         /// </summary>
@@ -216,7 +252,7 @@ namespace RetroCore.Machines.Base.Cassette
 
         /// <summary>
         /// Gets a value indicating whether the tape moves and plays: the play key is down, the motor is on and the
-        /// tape is not at its end. True also in the half second before the signal starts.
+        /// tape is not at its end. True also in the silence before the signal starts.
         /// </summary>
         public bool IsPlaying => _running;
 
@@ -893,7 +929,7 @@ namespace RetroCore.Machines.Base.Cassette
             _bitsLeft = 0;
             if (_running && _now >= _origin)
             {
-                // The signal goes on from here with a new bit; before its start (the half second) nothing changes.
+                // The signal goes on from here with a new bit; before its start (the silence) nothing changes.
                 _origin = _now;
                 _units = 0;
                 _edge = _now;
