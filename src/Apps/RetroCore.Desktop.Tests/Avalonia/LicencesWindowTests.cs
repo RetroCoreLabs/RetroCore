@@ -37,8 +37,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         {
             string[] wanted =
             {
-                ".NET", "RetroCore", "RetroCore.Buses.NDBus", "RetroCore.Buses.SCSI", "RetroCore.Chips.Apple",
-                "RetroCore.Chips.MOS", "RetroCore.Chips.Motorola", "RetroCore.Chips.Ncr", "RetroCore.Chips.Zilog", "RetroCore.Common.SoftFloat",
+                ".NET", "RetroCore", "RetroCore.Buses.NDBus", "RetroCore.Chips.Apple",
+                "RetroCore.Chips.MOS", "RetroCore.Chips.Motorola", "RetroCore.Chips.Zilog", "RetroCore.Common.SoftFloat",
                 "RetroCore.CPU.MC68K", "RetroCore.CPU.ND100", "RetroCore.Devices.SCSI", "RetroCore.Machines.AppleII",
                 "RetroCore.Machines.Coco", "Skia and HarfBuzz",
             };
@@ -96,9 +96,9 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Pump();
                 LicencesWindow licences = window.LicencesWindowForTests!;
                 ListBox list = licences.FindDescendantOfType<ListBox>()!;
-                list.SelectedItem = "RetroCore.Buses.SCSI";
+                list.SelectedItem = "RetroCore.Devices.SCSI";
                 Pump();
-                Assert.That(licences.StateText, Is.EqualTo("RetroCore.Buses.SCSI"));
+                Assert.That(licences.StateText, Is.EqualTo("RetroCore.Devices.SCSI"));
                 Assert.That(Text(licences).IsEffectivelyVisible, Is.True);
                 Assert.That(Text(licences).Text, Does.Contain("Copyright Olivier Galibert"));
 
