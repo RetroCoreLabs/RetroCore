@@ -54,6 +54,9 @@ into it. The processor keeps fetching through that cached base and limit, and
 the privilege level stays 0 until CS is loaded with a protected-mode
 descriptor.
 
+A `MOV CR0` whose value has PG set and PE clear is refused with #GP(0) and
+CR0 keeps its value; in real mode that is interrupt 13 without an error code.
+
 `LMSW` can set PE but cannot clear it. `MOV CR0` can clear it, so an 80386 or
 later goes back to real mode by clearing PE; the 80286 needs a processor
 reset. On the 80386 and later a segment register keeps its cached base and
@@ -380,7 +383,7 @@ File: `src/Translation/TaskSwitch.cs`.
 | Far `CALL` to a TSS or through a task gate        | The new TSS is marked busy, the old TR selector is written into its back link, NT is set. |
 | Far `JMP` to a TSS or through a task gate         | The old TSS is marked not busy, the new one busy. No back link, NT not set. |
 | Interrupt or fault through a task gate in the IDT | As a far `CALL`. An error code is pushed on the stack of the new task. |
-| `IRET` with NT set                               | The back link of the current TSS names the task to return to; the current TSS is marked not busy and NT is cleared. |
+| `IRET` with NT set                               | The back link of the current TSS names the task to return to, which must be busy; the current TSS is marked not busy and NT is cleared. |
 
 Both TSS formats are handled: the 32-bit TSS (type `9`, busy `B`) and the
 16-bit TSS of the 80286 (type `1`, busy `3`). The state of the task that
@@ -396,12 +399,89 @@ is not checked. Intel's 386 and 486 manuals print #TS on the `CALL` page and
 #GP on the `JMP` page and in the chapter on exceptions; #GP is used for both,
 as the 80286 manual has it.
 
-Checks on the new TSS:
+A task gate named by a far `CALL` or `JMP` must be marked present, else
+#NP(gate selector). The privilege check comes first.
 
-- Selector outside its table, or not a TSS descriptor: #GP(selector).
-- Not present: #NP(selector).
-- A `CALL` or an interrupt to a TSS that is already busy: #GP(selector).
-- Limit below `67` (32-bit TSS) or below `2B` (16-bit TSS): #TS(selector).
+Checks on the new TSS, in this order. "Selector" is the selector of the new
+TSS: the operand of the `CALL` or `JMP`, the selector in the task gate, or
+the back link that `IRET` follows.
+
+| Check                                                            | Fault                                   |
+|------------------------------------------------------------------|-----------------------------------------|
+| The selector has its local bit set (a TSS may only be in the GDT), is null, lies past the end of the GDT, or does not name a TSS | See the next table |
+| The TSS is not present                                           | #NP(selector)                           |
+| `CALL`, `JMP` or an interrupt to a TSS that is busy, the running task included | #GP(selector)             |
+| `IRET` to a TSS that is not busy                                 | #TS(selector)                           |
+| Limit below `67` (32-bit TSS) or below `2B` (16-bit TSS)         | #TS(selector)                           |
+
+The fault for a selector that cannot be used is the one Intel's manuals print
+on the page of the instruction:
+
+| Way of switching                          | 80286          | 80386 and later |
+|-------------------------------------------|----------------|-----------------|
+| Far `JMP`                                 | #GP(selector)  | #GP(selector)   |
+| Far `CALL`                                | #GP(selector)  | #GP(selector)   |
+| `INT n`, exception or interrupt through a task gate | #GP(selector) | #TS(selector) |
+| `IRET` with NT set                        | #TS(selector)  | #TS(selector)   |
+
+For a far `CALL` on the 80386 and later Intel's page prints #TS; #GP is
+used, as for the privilege check above. The same page and the `INT` page
+print #TS for a busy TSS, while the chapters on multitasking and on
+exceptions say a switch to a busy task is a general protection exception;
+#GP is used. None of these choices is measured on a real processor.
+
+All of these checks are made before anything of the running task is saved or
+changed. A fault from one of them is taken in the running task, and for a
+`CALL`, `JMP`, `INT n` or `IRET` the address saved for the handler is the
+address of that instruction, so the handler can repair the cause and run the
+instruction again. An interrupt from outside that goes through a task gate
+keeps the address of the instruction that would have run next, and the error
+code of its fault has the EXT bit (bit 0) set.
+
+After these checks the switch is made. The state of the running task is saved
+in its TSS. Every register in the new TSS is put in place, the segment
+selectors as plain numbers with no descriptor behind them; TR names the new
+task, its TSS is busy, and for a `CALL` or an interrupt the back link is
+written and NT is set. Then the loaded selectors are checked, in the order
+LDT, CS, SS, DS, ES, FS, GS, and each one that passes gets its descriptor:
+
+| Check                                                       | 80286          | 80386 and later |
+|-------------------------------------------------------------|----------------|-----------------|
+| LDT selector: in the GDT, inside it, an LDT descriptor, present | #TS(LDT selector) | #TS(LDT selector) |
+| CS: inside its table and a code segment                     | #TS(selector)  | #TS(selector)   |
+| CS: present                                                 | #NP(selector)  | #NP(selector)   |
+| CS: DPL equal to the RPL of the selector (conforming: not above it) | #TS(selector) | #TS(selector) |
+| SS: inside its table                                        | #SS(selector)  | #TS(selector)   |
+| SS: a writable data segment                                 | #GP(selector)  | #TS(selector)   |
+| SS: present                                                 | #SS(selector)  | #SS(selector)   |
+| SS: DPL equal to the privilege level of the new task        | #SS(selector)  | #TS(selector)   |
+| SS: RPL equal to the DPL                                    | not checked    | #TS(selector)   |
+| DS, ES, FS, GS: inside its table, and data or readable code | #GP(selector)  | #TS(selector)   |
+| DS, ES, FS, GS: present                                     | #NP(selector)  | #NP(selector)   |
+| DS, ES, FS, GS: DPL not below the privilege level of the new task, unless conforming | #GP(selector) | #TS(selector) |
+
+The privilege level of the new task is the RPL of its CS selector. A null
+selector is allowed in DS, ES, FS and GS. A null LDT selector is allowed too:
+the task then has no local table, and a selector with the local bit set gives
+#GP when it is loaded. A virtual-8086 task (VM set in the flags of its TSS)
+loads its segment registers the real-mode way and only its LDT selector is
+checked.
+
+A fault from this second part is taken in the new task: the address saved for
+the handler is the first instruction of the new task, which has not run, and
+the handler's stack comes from the new task's TSS. Nothing is loaded after
+the fault, so the registers that were not yet checked hold their selector and
+cannot be used to reach memory. Intel's manuals say the handler of #TS must
+be a task behind a task gate, so that it has registers it can trust.
+
+The order in which a real processor checks the registers is not known: the
+tables of the 80286 and the 80386 manuals list them in different orders, and
+Intel's manual of 1997 calls the order model specific. It matters only when
+more than one selector is wrong.
+
+The entry point of the new task is not checked against the limit of its code
+segment by the switch itself. The fetch of the first instruction does it, with
+the same result: #GP(0) in the new task, its first instruction not run.
 
 What is saved and loaded:
 
@@ -448,12 +528,6 @@ Every task switch sets CR0.TS.
   logged and dropped.
 - **LOADALL** (`0F 05` on the 80286, `0F 07` on the 80386 and later) and
   **ICEBP** (`F1`) only write a line in the log.
-- **Other checks on a task switch.** A task gate named by a far `CALL` or
-  `JMP` is not checked for present, and the TSS selector in a task gate is
-  not required to be in the GDT. A far `JMP` to a TSS that is already busy is
-  accepted. The segment registers of the new task are loaded with
-  `SegmentLoader.Load`, which checks only that a selector lies inside its
-  table.
 - **Stack limit on a return.** Far `RET` and `IRET` do not check that the
   words they pop lie inside the stack segment before they pop them.
 - **`IRET` with NT set and no TSS loaded** writes a line in the log and does

@@ -456,6 +456,32 @@ namespace RetroCore.CPU.Intelx86.Translation
             // 486prm.txt lines 10087-10091). Until 2026-11-09 every SS load set it.
         }
 
+        /// <summary>
+        /// Puts a selector into a segment register with no descriptor behind it: base 0, limit 0, access 0.
+        /// </summary>
+        /// <param name="cpu">
+        /// CPU state.
+        /// </param>
+        /// <param name="segIndex">
+        /// 0 ES, 1 CS, 2 SS, 3 DS, 4 FS, 5 GS.
+        /// </param>
+        /// <param name="selector">
+        /// The selector to store.
+        /// </param>
+        /// <remarks>
+        /// For a task switch, which puts all the selectors of the new task into the registers before it checks
+        /// any of them: "During a task switch, the processor first loads all the segment registers, then checks
+        /// their contents for validity" (Intel 386 DX Programmer's Reference Manual, 1990, section 9.9.11, page
+        /// 9-18). A register whose check has not been passed must not keep the descriptor of the old task; what
+        /// a real processor holds there is not described, so the register is left with nothing, and every use
+        /// of it fails its limit check.
+        /// </remarks>
+        internal static void StoreUnchecked(ref CpuState8086 cpu, int segIndex, ushort selector)
+        {
+            StoreSelector(ref cpu, segIndex, selector);
+            StoreShadow(ref cpu, segIndex, baseAddr: 0, limit: 0, access: 0);
+        }
+
         // ── Helpers ──────────────────────────────────────────────────────
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

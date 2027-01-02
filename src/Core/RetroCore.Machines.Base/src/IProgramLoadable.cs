@@ -111,7 +111,9 @@ namespace RetroCore.Machines.Base
         /// <c>true</c> to start the program after loading (when the format allows it).
         /// </param>
         /// <param name="problem">
-        /// Why the file was not loaded; empty when it was.
+        /// Why the file was not loaded. When it was loaded: empty, or what the user must know about the file that
+        /// was loaded, in whole sentences (a saved game loaded without an add-on it was saved with).
+        /// <see cref="ProgramFileLoader"/> hands that on as the note of the load.
         /// </param>
         /// <returns>
         /// <c>true</c> when the file was loaded.

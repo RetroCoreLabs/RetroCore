@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added - the keys of the cassette deck, and a machine's note with machine.load (2027-01-02)
+- `tape.play`, `tape.stop`, `tape.record`, `tape.rewind`, `tape.end`, `tape.seek` and `tape.status` work the cassette deck
+  of any machine that has one; `--slot` and `--unit` pick the deck.
+- `machine.load` prints what the machine says about the file it took as a `Note:` line, as `machine.mount` does.
+
 ### Fixed - no year for a part that states none
 - `chip.list` leaves the year empty, and `chip.info` and `sound.info` say "(not stated)", for a part without a year.
   They showed 1970.

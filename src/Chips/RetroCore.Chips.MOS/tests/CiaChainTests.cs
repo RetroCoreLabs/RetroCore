@@ -115,17 +115,22 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// With a zero in the latch the underflows come in every clock. The port sees edges, so it sees none of them.
+        /// With a zero in the latch the underflows come in every clock. The port sees edges, so it sees one of them:
+        /// CNT falls once, when the byte has reached the shift register, and never rises. That the port sees none is
+        /// ruled out by cia-sdr-icr-0 and cia-sdr-icr-test2 of the C64 test programs: on a real machine, with 0 in the
+        /// timer, the byte never ends and still the change to input gives the flag and the next change to output gives
+        /// it again, which takes a counted bit and CNT low. The pin itself has not been measured.
         /// </summary>
         [Test]
-        public void SerialOutput_UnderflowInEveryClock_IsNotSeen()
+        public void SerialOutput_UnderflowInEveryClock_OnlyOneIsSeen()
         {
             NewChip();
             Start(TimerA, 0, 0x51);
             RunTo(10);
             _cia.WriteByte(SerialData, 0x55);
             RunTo(100);
-            Assert.That(_log, Is.EqualTo(new[] { "0 SP 0" }));
+            Assert.That(_log, Is.EqualTo(new[] { "0 SP 0", "15 CNT 0" }));
+            Assert.That(_cia.PeekByte(Interrupt) & 8, Is.Zero, "the byte does not end");
         }
 
         /// <summary>

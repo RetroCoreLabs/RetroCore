@@ -124,7 +124,7 @@ namespace RetroCore.Machines.BBCMicro
     // NOTE: unsealed so the per-variant subclasses in BBCMicroVariants.cs can extend it.
     [MachineHelp("Bbc")]
     public class BBCMicroMachine : MachineBase, IGraphicsMachine, IAudioMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, ICartridgeMachine, IEconetMachine, IConfigurableMachine,
-        IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
+        IPrinterMachine, IPrinterPortMachine, IScreenTextMachine, ITapeDeckMachine
     {
         // BBC Model B: 2 MHz CPU, 50 Hz display.
         private const int NominalCpuClockHz = 2_000_000;
@@ -163,8 +163,8 @@ namespace RetroCore.Machines.BBCMicro
         private const int EconetPollCycles = 128;
 
         // Cassette feeds a byte to the ACIA at ~1200 baud / 10 bits per byte = 120
-        // bytes/s, i.e. one byte every NominalCpuClockHz / 120 cycles.
-        private const int CpuCyclesPerCassetteByte = NominalCpuClockHz / 120;
+        // bytes/s, i.e. one byte every NominalCpuClockHz / 120 cycles. The deck's time counter uses the same rate.
+        private const int CpuCyclesPerCassetteByte = NominalCpuClockHz / BbcCassette.BytesPerSecond;
 
         // MODE 7 teletext screen RAM base on the Model B.
         private const uint Mode7ScreenBase = 0x7C00;
@@ -1767,6 +1767,38 @@ namespace RetroCore.Machines.BBCMicro
                     return true;
                 },
                 isMountedHandler: _ => _cassette.IsMounted);
+        }
+
+        /// <summary>
+        /// Gives no byte counter: the cassette deck of this machine counts in time only
+        /// (<see cref="GetTapeTransport"/>).
+        /// </summary>
+        /// <param name="slotId">
+        /// The slot id.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// Always null.
+        /// </returns>
+        public ITapeDeck? GetTapeDeck(string slotId, int unit) => null;
+
+        /// <summary>
+        /// Gives the cassette deck to the tape row of the storage window and to the <c>tape.*</c> commands.
+        /// </summary>
+        /// <param name="slotId">
+        /// The slot id.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// The deck for the slot <c>tape</c>, unit 0; otherwise null.
+        /// </returns>
+        public ITapeTransport? GetTapeTransport(string slotId, int unit)
+        {
+            return unit == 0 && string.Equals(slotId, "tape", StringComparison.OrdinalIgnoreCase) ? _cassette : null;
         }
 
         private static byte[] ReadAllBytes(Stream stream)

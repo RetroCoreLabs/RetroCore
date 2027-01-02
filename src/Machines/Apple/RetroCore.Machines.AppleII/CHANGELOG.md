@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - the keys of the tape recorder (2027-01-02)
+
+- The tape recorder has the cassette row of the storage window and the `tape.*` commands: play, stop, record on an empty
+  tape, rewind, wind to the end, and the place and the length in time.
+
 ### Fixed - Mockingboard pitch
 
 - The Mockingboard played one octave too low. Its two sound chips now get the clock of the processor, as on the card.

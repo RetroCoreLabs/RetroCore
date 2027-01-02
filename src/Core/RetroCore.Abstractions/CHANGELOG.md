@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - the keys, the state and the time of a cassette deck (2027-01-01)
+- `ITapeTransport`: play, stop, record, rewind, wind to the end, a state (`TapeDeckState`), the place and the length in
+  seconds, named places on the tape and a note in words. `ITapeDeckMachine.GetTapeTransport` gives it for a storage slot;
+  `TapeDecks` holds the words and numbers the storage window and the `tape.*` commands share. `ITapeDeck`, the counter in
+  bytes, stays as it was.
+
 ### Added - a part can state no year
 - `ChipAttribute.YearIsStated`: false for a part whose `[Chip]` gives no `Year`, such as board logic, a memory window or
   a keyboard matrix. Tools show no year for it; before, they showed 1970.

@@ -165,7 +165,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
                 case 0x21:
                     {
                         int length = Take(data, ref at, 1, id, number)[0];
-                        return new TapeMarkBlock("group: " + Text(Take(data, ref at, length, id, number)));
+                        string name = Text(Take(data, ref at, length, id, number));
+                        return new TapeMarkBlock("group: " + name).Named(name);
                     }
 
                 case 0x22:
@@ -216,7 +217,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
                 case 0x30:
                     {
                         int length = Take(data, ref at, 1, id, number)[0];
-                        return new TapeMarkBlock("text: " + Text(Take(data, ref at, length, id, number)));
+                        string text = Text(Take(data, ref at, length, id, number));
+                        return new TapeMarkBlock("text: " + text).Named(text);
                     }
 
                 case 0x31:

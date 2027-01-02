@@ -27,10 +27,12 @@ namespace RetroCore.Machines.ZXSpectrum
         RequireContextType = typeof(ZXSpectrumMachine))]
     public sealed class ZXSpectrumCommandModule
     {
-        private readonly IMachineSession _session;
+        // Null when the module was made by the scan of the start-up: the running machine is then the host of the
+        // command's context (see Machine).
+        private readonly IMachineSession? _session;
 
         /// <summary>
-        /// Makes the module for a host.
+        /// Makes the module for a host that hands over its machine session.
         /// </summary>
         /// <param name="session">
         /// The host's machine session, from which the running machine is taken.
@@ -41,11 +43,17 @@ namespace RetroCore.Machines.ZXSpectrum
         }
 
         /// <summary>
-        /// Makes the module with no host, for tests that only list the commands.
+        /// Makes the module with no session. This is the constructor the start-up of the programs uses.
         /// </summary>
+        /// <remarks>
+        /// The start-up finds the command modules of the machines by a scan, and the scan takes the constructor without
+        /// parameters when there is one. The running machine is then taken from the context of each command
+        /// (<see cref="ICommandContext.Host"/>), which the start-up ties to its machine session. The command modules of
+        /// the ND-100, the ND-500 and the S/370 find their machine the same way.
+        /// </remarks>
         public ZXSpectrumCommandModule()
         {
-            _session = null!;
+            _session = null;
         }
 
         /// <summary>
@@ -153,7 +161,11 @@ namespace RetroCore.Machines.ZXSpectrum
 
         private ZXSpectrumMachine? Machine(ICommandContext ctx)
         {
-            ZXSpectrumMachine? machine = _session?.Current as ZXSpectrumMachine;
+            // With a session the machine is the session's; without one (made by the scan of the start-up) it is the
+            // host of the context, which is the running machine of the same session. Before, the second case gave
+            // no machine at all, and both commands answered that no ZX Spectrum runs in the real programs.
+            object? running = _session != null ? _session.Current : ctx.Host;
+            ZXSpectrumMachine? machine = running as ZXSpectrumMachine;
             if (machine == null) ctx.Output.WriteError("zxspectrum: no ZX Spectrum is running.");
             return machine;
         }

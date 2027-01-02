@@ -7,6 +7,11 @@
     <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The tape.* commands of the cassette deck, typed as a user types them. -->
+    <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands.BuiltIn\src\RetroCore.Commands.BuiltIn.csproj" />
+    <Compile Include="..\..\..\..\eng\test-helpers\TapeCommandBench.cs" Link="Helpers\TapeCommandBench.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The check that the machine's own speed limiter holds it. -->
     <Compile Include="..\..\..\..\eng\test-helpers\SpeedLimiterCheck.cs" Link="Helpers\SpeedLimiterCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\PictureRateCheck.cs" Link="Helpers\PictureRateCheck.cs" />

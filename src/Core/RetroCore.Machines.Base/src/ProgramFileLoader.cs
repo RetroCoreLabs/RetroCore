@@ -33,7 +33,7 @@ namespace RetroCore.Machines.Base
         private static readonly ProgramFileReader[] Readers = { new SRecordProgramReader(), new IntelHexProgramReader() };
 
         /// <summary>
-        /// Tells whether <see cref="TryLoad"/> has a way to load a file: the machine names its ending or takes any
+        /// Tells whether <see cref="TryLoad(MachineBase, string, bool, out string)"/> has a way to load a file: the machine names its ending or takes any
         /// file, or the file is an S-record or Intel HEX file.
         /// </summary>
         /// <param name="machine">
@@ -71,12 +71,45 @@ namespace RetroCore.Machines.Base
         /// </returns>
         public static bool TryLoad(MachineBase machine, string path, bool autoRun, out string problem)
         {
+            return TryLoad(machine, path, autoRun, out problem, out _);
+        }
+
+        /// <summary>
+        /// Loads a program file as <see cref="TryLoad(MachineBase, string, bool, out string)"/> does, and hands on what
+        /// the machine has to say to the user about a file it loaded.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine. Call this on the machine's thread, or while it stands still.
+        /// </param>
+        /// <param name="path">
+        /// The file.
+        /// </param>
+        /// <param name="autoRun">
+        /// Whether the machine's own loader may start the program. A text format only sets the program counter.
+        /// </param>
+        /// <param name="problem">
+        /// Why the file was not loaded; empty when it was.
+        /// </param>
+        /// <param name="note">
+        /// What the machine says about the file it loaded (<see cref="IProgramLoadable.TryLoadProgramFile"/>); empty
+        /// when it says nothing, and when the file was not loaded.
+        /// </param>
+        /// <returns>
+        /// True when the file was loaded.
+        /// </returns>
+        public static bool TryLoad(MachineBase machine, string path, bool autoRun, out string problem, out string note)
+        {
             ArgumentNullException.ThrowIfNull(machine);
+            note = string.Empty;
 
             // Read before memory is touched: a load that is refused changes nothing.
             if (!TryReadNames(path, out ProgramSymbols? names, out problem)) return false;
             if (!TryLoadFile(machine, path, autoRun, out problem)) return false;
             SetNames(machine, names);
+
+            // A machine's loader gives its words about a file it took in the same text as its reason for a refusal.
+            note = problem ?? string.Empty;
+            problem = string.Empty;
             return true;
         }
 
@@ -122,7 +155,7 @@ namespace RetroCore.Machines.Base
         /// Why nothing was loaded; empty when it was.
         /// </param>
         /// <param name="path">
-        /// The file the bytes are from, to take its names and source lines as <see cref="TryLoad"/> does; null for none.
+        /// The file the bytes are from, to take its names and source lines as <see cref="TryLoad(MachineBase, string, bool, out string)"/> does; null for none.
         /// </param>
         /// <returns>
         /// True when the bytes are in memory.

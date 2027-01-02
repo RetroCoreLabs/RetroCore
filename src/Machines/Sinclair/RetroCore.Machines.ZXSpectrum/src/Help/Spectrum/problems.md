@@ -14,13 +14,13 @@ The screen names the file and the folder where it looked. Put the file there, th
 
 The Spectrum was not told to load, or the tape was put in before that and has played past its start. Type `LOAD ""` and
 Enter (on the 128: Enter on "Tape Loader"), then wind the tape back: press "Disks" and the rewind key in the row under
-the tape, or type `zxspectrum.tape rewind` in the console.
+the tape, or type `tape.rewind` in the console.
 [Saved games and tapes](media.md) has the keys.
 
 ## "R Tape loading error"
 
 The Spectrum lost its place on the tape. Type `LOAD ""` and Enter again, then wind the tape back: the rewind key in the
-tape row of the window "Disks", or `zxspectrum.tape rewind` in the console. To load only the block that failed, drag the
+tape row of the window "Disks", or `tape.rewind` in the console. To load only the block that failed, drag the
 bar in the tape row back a little: the tape goes to the start of the block at that place.
 
 When it happens again at the same place:
@@ -30,8 +30,8 @@ When it happens again at the same place:
 
 ## The game asks for the tape again and nothing comes
 
-The tape stopped, or it has run to its end. `zxspectrum.tape` says where it is; `zxspectrum.tape play` plays on. The bar
-in the tape row of the window "Disks" shows the same place; dragging it back from the end starts the tape again.
+The tape stopped, or it has run to its end. The tape row of the window "Disks" says which, and `tape.status` in the
+console; the play key (`tape.play`) plays on. Dragging the bar back from the end starts the tape again.
 
 ## A file is refused
 
