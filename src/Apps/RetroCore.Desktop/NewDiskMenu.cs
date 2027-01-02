@@ -18,31 +18,38 @@ using RetroCore.Abstractions.Paths;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Common;
 using RetroCore.Desktop.Controls;
+using RetroCore.Media.DiskFiles;
 
 namespace RetroCore.Desktop
 {
     /// <summary>
     /// What a user does to make a new, empty disk for a drive, the same in every window: choose one of the
-    /// sizes the drive offers, say where the file goes, and get the file or the reason why not.
+    /// kinds of disk the drive offers, say where the file goes, and get the file or the reason why not.
     /// </summary>
+    /// <remarks>
+    /// A kind is a size of hard disk, an unformatted floppy, or a formatted disk. The list is the
+    /// machine's own (<see cref="IStorageMountable.GetImageSizes"/>), formatted kinds first; the
+    /// command <c>machine.newdisk</c> shows the same list.
+    /// </remarks>
     internal static class NewDiskMenu
     {
         /// <summary>
-        /// Called when the user picks a size.
+        /// Called when the user picks a kind of disk.
         /// </summary>
         /// <param name="size">
-        /// The size.
+        /// The kind.
         /// </param>
         public delegate void SizeChosen(StorageImageSize size);
 
         /// <summary>
-        /// Builds the list of sizes that a "New disk" button opens.
+        /// Builds the list of kinds that a "New disk" button opens, in the order given: one row a kind,
+        /// with its name and its size.
         /// </summary>
         /// <param name="sizes">
-        /// The sizes the drive offers.
+        /// The kinds the drive offers.
         /// </param>
         /// <param name="chosen">
-        /// Called with the size the user picks.
+        /// Called with the kind the user picks.
         /// </param>
         /// <returns>
         /// The menu.
@@ -57,7 +64,7 @@ namespace RetroCore.Desktop
                 {
                     Header = size.DisplayName + "  (" + (size.HasGeometry
                         ? size.Cylinders + " cylinders, " + size.Heads + " heads, " + size.SectorsPerTrack + " sectors, "
-                        : string.Empty) + FormatMegabytes(size.Bytes) + ")",
+                        : string.Empty) + FormatSize(size.Bytes) + ")",
                 };
                 item.Click += (_, _) => chosen(size);
                 menu.Items.Add(item);
@@ -118,9 +125,13 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// Makes the file at exactly the chosen size; a name ending in .vhd makes a fixed VHD file. An
+        /// Makes the file as exactly the chosen kind; a name ending in .vhd makes a fixed VHD file. An
         /// existing file is never overwritten.
         /// </summary>
+        /// <remarks>
+        /// The maker of the formatted kinds is handed to the machine here: the machine packages do not
+        /// know the disk formats (<see cref="BlankDiskImageMaker"/>).
+        /// </remarks>
         /// <param name="mountable">
         /// The machine.
         /// </param>
@@ -142,13 +153,20 @@ namespace RetroCore.Desktop
         public static string? Create(IStorageMountable mountable, string slotId, int unit, StorageImageSize size, string path)
         {
             bool vhd = path.EndsWith(".vhd", System.StringComparison.OrdinalIgnoreCase);
-            return mountable.CreateImage(slotId, unit, size.Id, path, vhd, out string? problem)
+            return mountable.CreateImage(slotId, unit, size.Id, path, vhd, BlankDiskImageMaker.Instance, out string? problem)
                 ? null
                 : "No new disk was created: " + problem + ".";
         }
 
-        private static string FormatMegabytes(long bytes)
+        // A floppy is smaller than one megabyte, where "0.2 MB" says too little: those are shown in KB,
+        // by the formatter every window uses. A megabyte and more keeps the one decimal the hard disk
+        // sizes have always been shown with.
+        private static string FormatSize(long bytes)
         {
+            if (bytes < 1048576)
+            {
+                return RetroCore.Abstractions.Text.ByteSizeFormatter.Format(bytes);
+            }
             return (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
         }
 

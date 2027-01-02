@@ -108,6 +108,11 @@ namespace RetroCore.Desktop
         private string? _mountNote;
 
         /// <summary>
+        /// The rows on show that have a "New disk" button, for <see cref="MakeNewDisk(string, int, StorageImageSize, string)"/>.
+        /// </summary>
+        private readonly List<NewDiskRow> _newDiskRows = new List<NewDiskRow>();
+
+        /// <summary>
         /// The cassette rows on show, refreshed by <see cref="_tapeTimer"/>.
         /// </summary>
         private readonly List<TapeRow> _tapeCounters = new List<TapeRow>();
@@ -335,6 +340,7 @@ namespace RetroCore.Desktop
             _table.Children.Clear();
             _table.RowDefinitions.Clear();
             _tapeCounters.Clear();
+            _newDiskRows.Clear();
 
             if (_mountable == null)
             {
@@ -679,8 +685,9 @@ namespace RetroCore.Desktop
                 Place(newButton, row, ColumnFolder, 1);
             }
 
-            // A drive that offers sizes for a new disk (the PC/AT hard disks: one per BIOS drive type) gets a
-            // button that lists them. The file is created at exactly that size and never grows afterwards.
+            // A drive that offers kinds of new disk (the PC/AT hard disks: one per BIOS drive type; a floppy
+            // drive: formatted and unformatted) gets a button that lists them, formatted first. The file
+            // is created as exactly that kind and never grows afterwards.
             // It uses the folder column, which a hard disk does not need.
             if (sizes.Count > 0)
             {
@@ -1181,19 +1188,19 @@ namespace RetroCore.Desktop
         private Button BuildNewDiskButton(StorageSlotDescriptor slot, CheckBox readOnly, IReadOnlyList<StorageImageSize> sizes)
         {
             Button button = BuildActionButton("New disk…");
-            ToolTip.SetTip(button, "Create a new, empty disk at exactly one of the sizes this drive takes, and mount it."
+            ToolTip.SetTip(button, "Create a new, empty disk as exactly one of the kinds this drive takes, and mount it."
                 + (sizes[0].HasGeometry ? " A name ending in .vhd makes a fixed VHD file, any other name a raw image." : string.Empty));
             button.Flyout = NewDiskMenu.Build(sizes, size => OnNewDiskSizeChosen(slot, readOnly, size));
+            _newDiskRows.Add(new NewDiskRow(slot, readOnly));
             return button;
         }
 
         /// <summary>
-        /// Asks where to save a new disk of the chosen size, creates the file at exactly that size, and mounts it.
+        /// Asks where to save a new disk of the chosen kind, then makes and mounts it
+        /// (<see cref="MakeNewDisk(StorageSlotDescriptor, SlotUnit, bool, StorageImageSize, string)"/>).
         /// </summary>
         /// <remarks>
-        /// The save dialog starts in the machine's own folder for this kind of drive. An existing file is
-        /// never overwritten, and a hard disk is not created in the floppy folder; both refusals are shown
-        /// under the table in plain words.
+        /// The save dialog starts in the machine's own folder for this kind of drive.
         /// </remarks>
         /// <param name="slot">
         /// The slot.
@@ -1202,7 +1209,7 @@ namespace RetroCore.Desktop
         /// The row's read-only checkbox; its <c>Tag</c> is the slot and unit.
         /// </param>
         /// <param name="size">
-        /// The chosen size.
+        /// The chosen kind.
         /// </param>
         private async void OnNewDiskSizeChosen(StorageSlotDescriptor slot, CheckBox readOnly, StorageImageSize size)
         {
@@ -1218,6 +1225,73 @@ namespace RetroCore.Desktop
                 return;
             }
 
+            MakeNewDisk(slot, target, readOnly.IsChecked ?? false, size, path);
+        }
+
+        /// <summary>
+        /// Makes a new, empty disk file for a drive that has a "New disk" button, as a click on one
+        /// of the button's kinds does once the file name is known: the file is made, mounted with
+        /// the row's read-only choice and device type, and the row shows how it went.
+        /// </summary>
+        /// <param name="slotId">
+        /// The drive's storage slot.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <param name="size">
+        /// One of the kinds the unit offers.
+        /// </param>
+        /// <param name="path">
+        /// The file to make; an existing one is never overwritten.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the drive has the button; what happened then is shown under the table.
+        /// </returns>
+        public bool MakeNewDisk(string slotId, int unit, StorageImageSize size, string path)
+        {
+            for (int i = 0; i < _newDiskRows.Count; i++)
+            {
+                NewDiskRow row = _newDiskRows[i];
+                if (row.ReadOnly.Tag is SlotUnit target && target.SlotId == slotId && target.Unit == unit)
+                {
+                    MakeNewDisk(row.Slot, target, row.ReadOnly.IsChecked ?? false, size, path);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Makes a new, empty disk file as exactly the chosen kind, mounts it, and shows how it went
+        /// under the table.
+        /// </summary>
+        /// <remarks>
+        /// An existing file is never overwritten, and a hard disk is not created in the floppy folder;
+        /// both refusals are shown under the table in plain words.
+        /// </remarks>
+        /// <param name="slot">
+        /// The slot.
+        /// </param>
+        /// <param name="target">
+        /// The row's slot and unit, with the row's device type and drive model boxes.
+        /// </param>
+        /// <param name="readOnly">
+        /// Whether the new disk is mounted read-only.
+        /// </param>
+        /// <param name="size">
+        /// One of the kinds the unit offers.
+        /// </param>
+        /// <param name="path">
+        /// The file to make.
+        /// </param>
+        private void MakeNewDisk(StorageSlotDescriptor slot, SlotUnit target, bool readOnly, StorageImageSize size, string path)
+        {
+            if (_mountable == null)
+            {
+                return;
+            }
+
             string? problem = NewDiskMenu.Create(_mountable, slot.SlotId, target.Unit, size, path);
             if (problem != null)
             {
@@ -1226,13 +1300,12 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            bool ro = readOnly.IsChecked ?? false;
             string? deviceType = ChosenDeviceType(slot, target);
             string? driveModel = ChosenDriveModel(slot, target);
-            if (RunMount(() => _mountable.MountFile(slot.SlotId, target.Unit, path, ro, deviceType, driveModel)))
+            if (RunMount(() => _mountable.MountFile(slot.SlotId, target.Unit, path, readOnly, deviceType, driveModel)))
             {
                 _mountNote = _mountable.MountNote(slot.SlotId, target.Unit);
-                MediaChanged?.Invoke(slot.SlotId, target.Unit, path, ro, MountedDeviceType(slot.SlotId, target.Unit), MountedDriveModel(slot.SlotId, target.Unit));
+                MediaChanged?.Invoke(slot.SlotId, target.Unit, path, readOnly, MountedDeviceType(slot.SlotId, target.Unit), MountedDriveModel(slot.SlotId, target.Unit));
             }
             else
             {
@@ -1793,6 +1866,37 @@ namespace RetroCore.Desktop
         private static SlotUnit MakeTag(string slotId, int unit)
         {
             return new SlotUnit(slotId, unit);
+        }
+
+        /// <summary>
+        /// A row with a "New disk" button: its slot and its read-only checkbox, whose <c>Tag</c> is the row's slot and unit.
+        /// </summary>
+        private readonly struct NewDiskRow
+        {
+            /// <summary>
+            /// The slot.
+            /// </summary>
+            public readonly StorageSlotDescriptor Slot;
+
+            /// <summary>
+            /// The row's read-only checkbox.
+            /// </summary>
+            public readonly CheckBox ReadOnly;
+
+            /// <summary>
+            /// Creates the row.
+            /// </summary>
+            /// <param name="slot">
+            /// The slot.
+            /// </param>
+            /// <param name="readOnly">
+            /// The row's read-only checkbox.
+            /// </param>
+            public NewDiskRow(StorageSlotDescriptor slot, CheckBox readOnly)
+            {
+                Slot = slot;
+                ReadOnly = readOnly;
+            }
         }
 
         /// <summary>
