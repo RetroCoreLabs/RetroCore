@@ -314,6 +314,25 @@ namespace RetroCore.Commands.BuiltIn.Tests
         }
 
         [Test]
+        public void A_part_that_states_no_year_shows_none()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeLettered(), new FakeCrtc()));
+            ChipBrowserCommandModule module = new ChipBrowserCommandModule();
+            module.List(false, ctx);
+            module.Info("FAKE-LETTERED", ctx);
+            module.Info("FAKE-CRTC", ctx);
+
+            ITableModel list = ctx.Sink.Tables[0];
+            Assert.That(list.Columns[4], Is.EqualTo("Year"));
+            Assert.That(list.Cell(0, 4), Is.Empty, "no year was stated for the part");
+            Assert.That(list.Cell(1, 4), Is.EqualTo("1977"));
+
+            Assert.That(ctx.Sink.Tables[1].Cell(3, 0), Is.EqualTo("Year"));
+            Assert.That(ctx.Sink.Tables[1].Cell(3, 1), Is.EqualTo("(not stated)"));
+            Assert.That(ctx.Sink.Tables[2].Cell(3, 1), Is.EqualTo("1977"));
+        }
+
+        [Test]
         public void The_dump_shows_the_name_of_a_channel_beside_its_number()
         {
             AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeLettered(), new FakeNumbered()));

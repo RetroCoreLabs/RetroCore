@@ -49,6 +49,17 @@ namespace RetroCore.Commands.BuiltIn.Tests
             public void RegisterWithSoundMixer(ISoundMixer mixer) { }
         }
 
+        // A sound part for which no year is stated.
+        [Chip(0, Name = "FAKE-SPEAKER", Channels = 1)]
+        private sealed class FakeSpeaker : ISoundChip
+        {
+            public SoundChipState SoundState { get; } = new SoundChipState();
+            public void SetSampleRate(int hz) { }
+            public void Reset() { }
+            public int Render(float[] buffer, int offset, int length) => 0;
+            public void RegisterWithSoundMixer(ISoundMixer mixer) { }
+        }
+
         // ─── sound.list ────────────────────────────────────────────────
 
         [Test]
@@ -87,6 +98,20 @@ namespace RetroCore.Commands.BuiltIn.Tests
             m.Info("FAKE-SID", ctx);
 
             Assert.That(ctx.Sink.Tables, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void sound_info_shows_no_year_for_a_part_that_states_none()
+        {
+            SoundContext ctx = new SoundContext(new FakeSoundAttachmentInfo(new FakeSpeaker(), new FakeSid()));
+            SoundCommandModule m = new SoundCommandModule();
+
+            m.Info("FAKE-SPEAKER", ctx);
+            m.Info("FAKE-SID", ctx);
+
+            Assert.That(ctx.Sink.Tables[0].Cell(3, 0), Is.EqualTo("Year"));
+            Assert.That(ctx.Sink.Tables[0].Cell(3, 1), Is.EqualTo("(not stated)"));
+            Assert.That(ctx.Sink.Tables[1].Cell(3, 1), Is.EqualTo("1982"));
         }
 
         [Test]

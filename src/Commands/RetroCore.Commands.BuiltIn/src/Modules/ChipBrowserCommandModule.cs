@@ -95,7 +95,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     attr?.Name ?? chip.GetType().Name,
                     attr?.PartNumber ?? string.Empty,
                     attr?.Manufacturer ?? string.Empty,
-                    attr != null ? attr.Year.ToString(CultureInfo.InvariantCulture) : string.Empty,
+                    attr != null && attr.YearIsStated ? attr.Year.ToString(CultureInfo.InvariantCulture) : string.Empty,
                     spaceName,
                     DescribeWindow(chip, ctx),
                     ClassifyMapKind(chip),
@@ -131,7 +131,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             table.AddRow("Name", attr.Name);
             table.AddRow("PartNumber", attr.PartNumber);
             table.AddRow("Manufacturer", attr.Manufacturer);
-            table.AddRow("Year", attr.Year.ToString(CultureInfo.InvariantCulture));
+            table.AddRow("Year", attr.YearIsStated ? attr.Year.ToString(CultureInfo.InvariantCulture) : "(not stated)");
             table.AddRow("Frequency (nominal)", attr.Frequency > 0 ? attr.Frequency.ToString("N0", CultureInfo.InvariantCulture) + " Hz" : "(not set)");
 
             // Scheduler-driven runtime frequency (different from the nominal
