@@ -556,6 +556,7 @@ namespace RetroCore.Machines.Base
         /// <para>
         /// Who writes the file follows the kind's maker (<see cref="StorageImageSize.Maker"/>):
         ///  - <see cref="StorageImageSize.ZerosMaker"/>: this class. A raw image holds the disk's bytes, all zero, and nothing else. A fixed VHD holds the same bytes followed by a 512-byte trailer that records the size and geometry (see <see cref="FixedVhd"/>).
+        ///  - <see cref="StorageImageSize.DskContainerMaker"/>: this class too. The file is the <c>.dsk</c> container of a disk that was never formatted (see <see cref="CpcDiskImage.NewUnformatted"/>).
         ///  - every other maker: <paramref name="maker"/>, which the host hands in. The file must come out at exactly the size the kind declares, or it is taken away again.
         /// </para>
         /// <para>
@@ -626,7 +627,16 @@ namespace RetroCore.Machines.Base
                 problem = "this drive takes no VHD file";
                 return false;
             }
-            if (!zeros && (maker == null || !maker.Knows(in size)))
+            bool container = size.Maker == StorageImageSize.DskContainerMaker;
+            byte[] containerFile = Array.Empty<byte>();
+            if (container && (!CpcDiskImage.TryNewUnformatted(in size, out containerFile) || containerFile.Length != size.Bytes))
+            {
+                // A fault of the program too: the numbers the machine declares give no file, or a
+                // file of another size than it declares.
+                problem = $"this program cannot make '{size.DisplayName}' (maker '{size.Maker}', '{size.MakerOption}')";
+                return false;
+            }
+            if (!zeros && !container && (maker == null || !maker.Knows(in size)))
             {
                 // A fault of the program, not of the user: the machine declares a kind that the host's
                 // maker does not have. The test over all machines holds that this cannot happen there.
@@ -650,7 +660,12 @@ namespace RetroCore.Machines.Base
             {
                 string? folder = Path.GetDirectoryName(Path.GetFullPath(path));
                 if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
-                if (!zeros)
+                if (container)
+                {
+                    using FileStream fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    fs.Write(containerFile, 0, containerFile.Length);
+                }
+                else if (!zeros)
                 {
                     if (!MakeWithHostMaker(maker!, in size, path, out problem))
                     {

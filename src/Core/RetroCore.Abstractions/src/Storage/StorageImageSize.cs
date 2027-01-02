@@ -26,7 +26,9 @@ namespace RetroCore.Abstractions.Storage
     /// A kind that needs more than zeros names its maker and gives the maker what it needs in
     /// <see cref="MakerOption"/>. A formatted disk is made from a layout (<see cref="LayoutMaker"/>):
     /// the option is the id of the layout, and the host hands the maker that knows the layouts to
-    /// the call that creates the file (<see cref="IStorageImageMaker"/>).
+    /// the call that creates the file (<see cref="IStorageImageMaker"/>). An unformatted disk whose
+    /// file is a container, with a header and a block for each track, is not zeros either
+    /// (<see cref="DskContainerMaker"/>).
     /// </para>
     /// <para>
     /// Where a drive offers the same disk formatted and unformatted, a list shows the formatted kind
@@ -58,6 +60,14 @@ namespace RetroCore.Abstractions.Storage
         /// the layout. The host hands it in as an <see cref="IStorageImageMaker"/>.
         /// </summary>
         public const string LayoutMaker = "layout";
+
+        /// <summary>
+        /// The maker of a <c>.dsk</c> container file of a disk that was never formatted: every track has
+        /// room for its sectors and lists none. <see cref="MakerOption"/> is four numbers with commas
+        /// between them: cylinders, sides, sectors a track has room for, and the size code of a sector
+        /// (128 bytes shifted left by it), as in <c>40,1,9,2</c>. The storage slots make it themselves.
+        /// </summary>
+        public const string DskContainerMaker = "dsk";
 
         /// <summary>
         /// Creates an unformatted kind that has cylinders, heads and sectors per track, made of zeros.
@@ -142,7 +152,8 @@ namespace RetroCore.Abstractions.Storage
         /// <c>true</c> for a disk with an empty file system, <c>false</c> for a disk the guest must format.
         /// </param>
         /// <param name="maker">
-        /// The maker: <see cref="ZerosMaker"/>, <see cref="LayoutMaker"/>, or the name of another maker.
+        /// The maker: <see cref="ZerosMaker"/>, <see cref="LayoutMaker"/>, <see cref="DskContainerMaker"/>,
+        /// or the name of another maker.
         /// </param>
         /// <param name="makerOption">
         /// What the maker needs to know, or <c>null</c>; for <see cref="LayoutMaker"/> the id of the layout.
@@ -216,7 +227,7 @@ namespace RetroCore.Abstractions.Storage
 
         /// <summary>
         /// Gets the maker that writes the file: <see cref="ZerosMaker"/>, <see cref="LayoutMaker"/>,
-        /// or the name of another maker.
+        /// <see cref="DskContainerMaker"/>, or the name of another maker.
         /// </summary>
         public string Maker => _maker ?? ZerosMaker;
 

@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Globalization;
 using RetroCore.Abstractions.Storage;
 
 namespace RetroCore.Machines.Base.Storage
@@ -232,6 +233,74 @@ namespace RetroCore.Machines.Base.Storage
                 file[start + SectorSizeAt] = (byte)sizeCode;
             }
             return file;
+        }
+
+        /// <summary>
+        /// Gives the kind of new disk a drive offers for a disk that was never formatted, in the form "MV - CPC":
+        /// the storage slots make its file with <see cref="NewUnformatted"/>.
+        /// </summary>
+        /// <param name="id">
+        /// The stable id a command names.
+        /// </param>
+        /// <param name="displayName">
+        /// What a picker shows.
+        /// </param>
+        /// <param name="cylinders">
+        /// The number of cylinders.
+        /// </param>
+        /// <param name="sides">
+        /// The number of sides, 1 or 2.
+        /// </param>
+        /// <param name="sectorsPerTrack">
+        /// The number of sectors a track has room for.
+        /// </param>
+        /// <param name="sizeCode">
+        /// The size code N of those sectors: 128 bytes shifted left by N.
+        /// </param>
+        /// <returns>
+        /// The kind, with the size of the file <see cref="NewUnformatted"/> makes from the same numbers.
+        /// </returns>
+        public static StorageImageSize UnformattedKind(string id, string displayName, int cylinders, int sides, int sectorsPerTrack, int sizeCode)
+        {
+            long bytes = BlockHeaderSize + ((long)cylinders * sides * (BlockHeaderSize + (sectorsPerTrack * (128L << sizeCode))));
+            string option = cylinders.ToString(CultureInfo.InvariantCulture) + "," + sides.ToString(CultureInfo.InvariantCulture) + ","
+                + sectorsPerTrack.ToString(CultureInfo.InvariantCulture) + "," + sizeCode.ToString(CultureInfo.InvariantCulture);
+            return new StorageImageSize(id, displayName, bytes, ".dsk", false, StorageImageSize.DskContainerMaker, option);
+        }
+
+        /// <summary>
+        /// Makes the file of a kind of new disk whose maker is <see cref="StorageImageSize.DskContainerMaker"/>.
+        /// </summary>
+        /// <param name="kind">
+        /// The kind. Its maker option is four numbers with commas between them: cylinders, sides, sectors a track
+        /// has room for, and the size code of a sector.
+        /// </param>
+        /// <param name="file">
+        /// The bytes of the file, in the form "MV - CPC"; empty when the result is <c>false</c>.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the file was made; <c>false</c> when the option is not four numbers or a number is
+        /// outside the range <see cref="NewUnformatted"/> takes.
+        /// </returns>
+        public static bool TryNewUnformatted(in StorageImageSize kind, out byte[] file)
+        {
+            file = Array.Empty<byte>();
+            string[] parts = (kind.MakerOption ?? string.Empty).Split(',');
+            if (parts.Length != 4) return false;
+            int[] numbers = new int[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (!int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[i])) return false;
+            }
+            try
+            {
+                file = NewUnformatted(numbers[0], numbers[1], numbers[2], numbers[3], extended: false);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+            return true;
         }
 
         /// <summary>

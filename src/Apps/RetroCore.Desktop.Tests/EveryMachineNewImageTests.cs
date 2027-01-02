@@ -13,6 +13,7 @@ using System.Text;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.Media.DiskFiles;
 
 using NUnit.Framework;
@@ -231,6 +232,19 @@ namespace RetroCore.Desktop.Tests
                         problems.AppendLine(what + " declares " + kind.Bytes + " bytes, and its layout gives " + bytes);
                     }
                     if (!kind.IsFormatted) problems.AppendLine(what + " is made from a layout but is declared unformatted");
+                }
+                else if (kind.Maker == StorageImageSize.DskContainerMaker)
+                {
+                    // The storage slots make this file themselves, from the four numbers of the option.
+                    if (!CpcDiskImage.TryNewUnformatted(in kind, out byte[] file))
+                    {
+                        problems.AppendLine(what + " gives the .dsk maker the numbers '" + kind.MakerOption + "', which make no file");
+                    }
+                    else if (file.Length != kind.Bytes)
+                    {
+                        problems.AppendLine(what + " declares " + kind.Bytes + " bytes, and its numbers give " + file.Length);
+                    }
+                    if (kind.IsFormatted) problems.AppendLine(what + " is a disk that was never formatted but is declared formatted");
                 }
                 else if (kind.Maker != StorageImageSize.ZerosMaker)
                 {

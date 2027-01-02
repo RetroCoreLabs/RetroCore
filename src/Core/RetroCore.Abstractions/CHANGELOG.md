@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   what the maker needs (`MakerOption`, for a layout its id). The size is kept in bytes, so a container file that is
   not a whole number of 512-byte sectors fits. `StorageImageSize.Unformatted` and `StorageImageSize.FromLayout` make
   the two usual kinds. The two constructors for hard disk sizes are unchanged and give an unformatted disk of zeros.
+- `StorageImageSize.DskContainerMaker`: the maker of an unformatted `.dsk` container file. Its option is four numbers:
+  cylinders, sides, sectors a track has room for, and the size code of a sector, as in `40,1,9,2`.
 - `IStorageImageMaker`: the maker a host hands in for the kinds that are not made of zeros.
 - `IStorageMountable.CreateImage` has a second form that takes the maker. The first form is unchanged.
 

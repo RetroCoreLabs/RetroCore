@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   (`IStorageImageMaker`) for the kinds that are not made of zeros. The checks are the same for every maker: the
   folder rule, and an existing file is never overwritten. A file the maker fails on, or writes at another size than
   declared, is taken away again. Zeros and the fixed VHD are made as before, byte for byte.
+- The storage slots make the unformatted `.dsk` container themselves (`StorageImageSize.DskContainerMaker`), from
+  `CpcDiskImage.NewUnformatted`, with no maker from the host. `CpcDiskImage.UnformattedKind` gives the kind a machine
+  declares, and `CpcDiskImage.TryNewUnformatted` the file of such a kind. A kind whose numbers give no file, or a file
+  of another size than declared, is refused.
 
 ### Added - one reader for the image a storage slot is given (2027-01-02)
 - `StreamBytes.ReadWhole` gives everything a stream holds, from its start. The machines had a copy of this each.

@@ -177,6 +177,73 @@ namespace RetroCore.Machines.Base.Tests
         }
 
         /// <summary>
+        /// An unformatted <c>.dsk</c> disk is made by this class itself, with no maker from the host: the
+        /// file is byte for byte what <see cref="CpcDiskImage.NewUnformatted"/> gives for the numbers
+        /// of the kind, 40 tracks with room for 9 sectors of 512 bytes and no sector listed, and the
+        /// drive takes it. It cannot be a VHD.
+        /// </summary>
+        [Test]
+        public void UnformattedDskContainer_IsMadeHere_WithoutAHostMaker()
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "new.dsk");
+            StorageSlotRegistry registry = NewDskRegistry(CpcDiskImage.UnformattedKind("dsk", "Disk, unformatted", 40, 1, 9, 2), out List<string> mounted);
+
+            IReadOnlyList<StorageImageSize> kinds = registry.GetImageSizes("floppy", 0);
+            Assert.That(kinds[0].Maker, Is.EqualTo(StorageImageSize.DskContainerMaker));
+            Assert.That(kinds[0].MakerOption, Is.EqualTo("40,1,9,2"));
+            Assert.That(kinds[0].Bytes, Is.EqualTo(194816), "256 bytes, then 40 tracks of 256 + 9 x 512 bytes");
+            Assert.That(kinds[0].IsFormatted, Is.False);
+            Assert.That(kinds[0].FileExtension, Is.EqualTo(".dsk"));
+
+            Assert.That(registry.CreateImage("floppy", 0, "dsk", Path.Combine(_root, "Media", "Disks", "no.dsk"), true, out string? vhd), Is.False);
+            Assert.That(vhd, Is.EqualTo("this drive takes no VHD file"));
+            Assert.That(registry.CreateImage("floppy", 0, "dsk", path, false, out string? problem), Is.True, problem);
+
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.That(bytes, Is.EqualTo(CpcDiskImage.NewUnformatted(40, 1, 9, 2, extended: false)));
+            CpcDiskImage? disk = CpcDiskImage.TryOpen(bytes, true, null);
+            Assert.That(disk, Is.Not.Null);
+            Assert.That(disk!.Cylinders, Is.EqualTo(40));
+            Assert.That(disk.Sides, Is.EqualTo(1));
+            Assert.That(disk.SectorCount(0, 0), Is.Zero, "a track that was never formatted lists no sector");
+            Assert.That(disk.SectorCount(39, 0), Is.Zero);
+            Assert.That(registry.MountFile("floppy", 0, path, false), Is.True);
+            Assert.That(mounted, Has.Count.EqualTo(1));
+            registry.Unmount("floppy", 0);
+
+            Assert.That(registry.CreateImage("floppy", 0, "dsk", path, false, out string? again), Is.False);
+            Assert.That(again, Does.Contain("already exists"));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(bytes));
+        }
+
+        /// <summary>
+        /// A <c>.dsk</c> kind that is declared wrong is refused and leaves no file: numbers that are
+        /// not four, a number outside its range, and a size that is not the size of the file.
+        /// </summary>
+        /// <param name="option">
+        /// The maker option of the kind.
+        /// </param>
+        /// <param name="bytes">
+        /// The size the kind declares.
+        /// </param>
+        [TestCase("40,1,9", 194816)]
+        [TestCase("40,1,nine,2", 194816)]
+        [TestCase("40,3,9,2", 194816)]
+        [TestCase("40,1,9,2", 194817)]
+        [TestCase(null, 194816)]
+        public void UnformattedDskContainer_DeclaredWrong_IsRefused(string? option, long bytes)
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "new.dsk");
+            StorageImageSize kind = new StorageImageSize("dsk", "Disk, unformatted", bytes, ".dsk", false, StorageImageSize.DskContainerMaker, option);
+            StorageSlotRegistry registry = NewDskRegistry(kind, out _);
+
+            Assert.That(registry.CreateImage("floppy", 0, "dsk", path, false, new FillMaker(), out string? problem), Is.False);
+
+            Assert.That(problem, Is.EqualTo("this program cannot make 'Disk, unformatted' (maker 'dsk', '" + option + "')"));
+            Assert.That(Directory.Exists(Path.Combine(_root, "Media", "Disks")), Is.False, "nothing was created, not even the folder");
+        }
+
+        /// <summary>
         /// A formatted kind is written by the maker the host hands in, into a file this class made:
         /// it has the declared size, holds what the maker wrote, and the drive takes it.
         /// </summary>
@@ -322,6 +389,19 @@ namespace RetroCore.Machines.Base.Tests
                 StorageImageSize.FromLayout("360k", "360 KB, formatted", 368640, ".img", "layout-360"),
                 StorageImageSize.Unformatted("360k-raw", "360 KB, unformatted", 368640, ".img"),
             });
+            return registry;
+        }
+
+        // A floppy slot for .dsk files that offers one kind.
+        private static StorageSlotRegistry NewDskRegistry(StorageImageSize kind, out List<string> mounted)
+        {
+            List<string> files = new List<string>();
+            mounted = files;
+            StorageSlotRegistry registry = new StorageSlotRegistry();
+            registry.RegisterSlot(
+                new StorageSlotDescriptor("floppy", MachineMediaType.Disks, 1, "the disk drive", new[] { ".dsk" }),
+                mountHandler: (unit, image, name, readOnly) => { files.Add(name); return true; });
+            registry.SetImageSizes("floppy", unit => new[] { kind });
             return registry;
         }
 
