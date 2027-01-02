@@ -27,21 +27,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        // Same as 8080:
-        //   $0000  31 01 00        LD   SP, $0001
-        //   $0003  CD 10 00        CALL $0010
-        //   $0006  76              HALT
-        //   $0010  76              HALT
-        private static byte[] WrapAroundProgram()
-        {
-            byte[] p = new byte[0x12];
-            p[0x00] = 0x31; p[0x01] = 0x01; p[0x02] = 0x00;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x10] = 0x76;
-            return p;
-        }
-
         [Test]
         public void StackUnderflow_SpAtOne_CallWrapsToHighMemory()
         {
@@ -83,23 +68,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                 "SP wrap $0001 → $FFFF ✅, PCH/PCL split across wrap boundary ✅, tracker depth = 1 ✅");
             string outPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "DapTestReport.md");
             DapTestReporter.WriteReport(Fixture, outPath);
-        }
-
-        // Same shape as 8080:
-        //   $0000  31 06 00        LD   SP, $0006
-        //   $0003  CD 10 00        CALL $0010
-        //   $0006  76              HALT
-        //   $0010  3E AA           LD   A, $AA
-        //   $0012  C9              RET
-        private static byte[] StackIntoCodeProgram()
-        {
-            byte[] p = new byte[0x14];
-            p[0x00] = 0x31; p[0x01] = 0x06; p[0x02] = 0x00;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x10] = 0x3E; p[0x11] = 0xAA;
-            p[0x12] = 0xC9;
-            return p;
         }
 
         [Test]
@@ -145,6 +113,38 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                 "Stack-into-code silent overwrite ✅, no fault ✅, RET semantics intact ✅");
             string outPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "DapTestReport.md");
             DapTestReporter.WriteReport(Fixture, outPath);
+        }
+
+        // Same as 8080:
+        //   $0000  31 01 00        LD   SP, $0001
+        //   $0003  CD 10 00        CALL $0010
+        //   $0006  76              HALT
+        //   $0010  76              HALT
+        private static byte[] WrapAroundProgram()
+        {
+            byte[] p = new byte[0x12];
+            p[0x00] = 0x31; p[0x01] = 0x01; p[0x02] = 0x00;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x10] = 0x76;
+            return p;
+        }
+
+        // Same shape as 8080:
+        //   $0000  31 06 00        LD   SP, $0006
+        //   $0003  CD 10 00        CALL $0010
+        //   $0006  76              HALT
+        //   $0010  3E AA           LD   A, $AA
+        //   $0012  C9              RET
+        private static byte[] StackIntoCodeProgram()
+        {
+            byte[] p = new byte[0x14];
+            p[0x00] = 0x31; p[0x01] = 0x06; p[0x02] = 0x00;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x10] = 0x3E; p[0x11] = 0xAA;
+            p[0x12] = 0xC9;
+            return p;
         }
     }
 }

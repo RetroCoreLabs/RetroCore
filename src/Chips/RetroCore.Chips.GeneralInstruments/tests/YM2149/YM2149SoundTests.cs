@@ -47,6 +47,12 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         /// <summary>
         /// Render <paramref name="frames"/> stereo frames into a fresh buffer.
         /// </summary>
+        /// <param name="frames">
+        /// How many stereo frames to render.
+        /// </param>
+        /// <returns>
+        /// The samples, left and right in turn.
+        /// </returns>
         private float[] Render(int frames)
         {
             float[] buf = new float[frames * 2];
@@ -58,6 +64,12 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         /// <summary>
         /// Count rising edges (silence → tone) on the LEFT channel.
         /// </summary>
+        /// <param name="interleaved">
+        /// The samples, left and right in turn.
+        /// </param>
+        /// <returns>
+        /// How many times the left channel goes from silence to tone.
+        /// </returns>
         private static int CountRisingEdges(float[] interleaved)
         {
             int edges = 0;

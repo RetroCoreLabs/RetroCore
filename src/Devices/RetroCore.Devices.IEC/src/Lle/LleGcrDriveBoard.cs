@@ -381,9 +381,11 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>
         /// Mount a <c>.g64</c> file, the raw tracks of a disk. What the drive writes goes back into the file as
-        /// soon as the head stops writing. A disk without a file, or with one the host marks read-only, is
-        /// write protected.
+        /// soon as the head stops writing.
         /// </summary>
+        /// <remarks>
+        /// A disk without a file, or with one the host marks read-only, is write protected.
+        /// </remarks>
         /// <param name="file">
         /// The whole file.
         /// </param>

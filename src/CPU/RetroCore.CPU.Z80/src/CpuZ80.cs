@@ -28,7 +28,7 @@ using RetroCore.Common;
         three interrupt modes, undocumented SLL / IXH / IXL / flag-bit-3-5 behaviour that
         many test suites (zexall in particular) validate.
 
-    Verification targets (for future turns):
+    Verification targets:
         zexdoc / zexall / prelim — the canonical Z80 diagnostic suites.
         CP/M software: WordStar, MBASIC, Turbo Pascal, Multiplan.
 */
@@ -36,21 +36,14 @@ using RetroCore.Common;
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// Zilog Z80 CPU — shell implementation.
-    ///
-    /// <para><b>State of the port.</b> This initial drop brings across the
-    /// architectural scaffolding — registers (with the dual-surface pattern),
-    /// instruction POCOs (<see cref="Z80Instruction"/>, <see cref="Z80FetchedInstruction"/>),
-    /// and this <see cref="CpuBase"/>-derived shell. The opcode dispatch tables
-    /// (main + CB + DD + ED + FD + DDCB + FDCB), instruction implementations,
-    /// fetch/decode pipeline, disassembler, and interrupt-mode 0/1/2 logic are
-    /// ported in subsequent commits so each layer lands reviewable on its own.</para>
-    ///
-    /// <para>Until the later layers land, instantiating <see cref="CpuZ80"/>
-    /// gives a compilable object with working registers and <see cref="CpuBase"/>
-    /// inheritance — useful for test-double setup and register-level debugging,
-    /// not for running programs yet.</para>
+    /// Zilog Z80 CPU.
     /// </summary>
+    /// <remarks>
+    /// The parts of the class are in files of their own: the fetch of an instruction with its prefixes, the interrupts,
+    /// and the run with every bus cycle told to an <see cref="IZ80BusClock"/>. The registers are in
+    /// <see cref="Z80Registers"/>, the opcode tables and the instructions in <see cref="Z80Instructionset"/>, and the
+    /// text of an instruction comes from <see cref="CpuZ80Disassembler"/>.
+    /// </remarks>
     [CpuDescription(
         endian: "LittleEndian",
         addressBits: 16,
@@ -63,14 +56,55 @@ namespace RetroCore.CPU.Z80
         private readonly Z80Instructionset _inst;
         private readonly CpuZ80Disassembler _disasm;
 
-        /// <summary>Strongly-typed accessor for the Z80 register file — instruction handlers read this rather than casting the base <see cref="CpuBase.CpuRegisters"/> field.</summary>
+        /// <summary>
+        /// Constructs a Z80 CPU wired to <paramref name="systemBus"/>.
+        /// </summary>
+        /// <remarks>
+        /// Registers and instruction set are created and assigned directly: no cast, no generic type parameter, no
+        /// <c>CpuContext</c>.
+        /// </remarks>
+        /// <param name="systemBus">
+        /// System bus the CPU reads memory and IO through. Must not be null.
+        /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// The options ask for a way of counting clocks the CPU does not have.
+        /// </exception>
+        public CpuZ80(ISystemBus systemBus, CpuOptions? options = null)
+            : base(systemBus, CpuTimings.Normal | CpuTimings.Accurate, options)
+        {
+            _regs = new Z80Registers();
+            CpuRegisters = _regs;           // implicit upcast, not a cast operator
+            // Endian flows automatically from [CpuDescription] in CpuBase ctor.
+            AddressMask = 0xFFFFu;          // 16-bit address bus
+
+            _dataBus = systemBus;
+            _inst = new Z80Instructionset(this, _regs, systemBus);
+            _disasm = new CpuZ80Disassembler(this, _regs, systemBus);
+        }
+
+        /// <summary>
+        /// Strongly-typed accessor for the Z80 register file — instruction handlers read this rather than casting the
+        /// base <see cref="CpuBase.CpuRegisters"/> field.
+        /// </summary>
         public Z80Registers Registers => _regs;
 
-        /// <summary>Strongly-typed accessor for the Z80 instruction set — lets external code enumerate registered opcodes across all seven prefix tables without a cast.</summary>
+        /// <summary>
+        /// Strongly-typed accessor for the Z80 instruction set — lets external code enumerate registered opcodes across
+        /// all seven prefix tables without a cast.
+        /// </summary>
         public Z80Instructionset Instructionset => _inst;
 
-        /// <summary>Strongly-typed accessor for the Z80 disassembler — tooling can request a formatted instruction without going through the abstract <see cref="DisassemblerBase"/> surface.</summary>
+        /// <summary>
+        /// Strongly-typed accessor for the Z80 disassembler — tooling can request a formatted instruction without going
+        /// through the abstract <see cref="DisassemblerBase"/> surface.
+        /// </summary>
         public CpuZ80Disassembler Disassembler => _disasm;
+
+        /// <inheritdoc/>
+        public override DisassemblerBase DebuggerDisassembler => _disasm;
 
         /// <inheritdoc/>
         public override bool TryGetStackPointer(out uint address)
@@ -97,38 +131,6 @@ namespace RetroCore.CPU.Z80
             return length != 0;
         }
 
-        // Bytes of the call at pc, 0 when the instruction is not a call.
-        private uint CallLength(uint pc)
-        {
-            byte opcode = ReadByteForDebugger(pc);
-            if (opcode == 0xCD || (opcode & 0xC7) == 0xC4) return 3;    // CALL nn, CALL cc,nn
-            return (opcode & 0xC7) == 0xC7 ? 1u : 0u;                   // RST p
-        }
-
-        /// <inheritdoc/>
-        public override DisassemblerBase DebuggerDisassembler => _disasm;
-
-        /// <summary>
-        /// Construct a Z80 CPU wired to <paramref name="systemBus"/>. Registers and
-        /// instruction set are created and assigned directly — no cast, no generic
-        /// type parameter, no <c>CpuContext</c>. Matches PACKAGE-STANDARD.md §6.12.
-        /// </summary>
-        /// <param name="systemBus">System bus the CPU reads memory and IO through. Must not be null.</param>
-        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
-        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
-        public CpuZ80(ISystemBus systemBus, CpuOptions? options = null)
-            : base(systemBus, CpuTimings.Normal | CpuTimings.Accurate, options)
-        {
-            _regs = new Z80Registers();
-            CpuRegisters = _regs;           // implicit upcast, not a cast operator
-            // Endian flows automatically from [CpuDescription] in CpuBase ctor.
-            AddressMask = 0xFFFFu;          // 16-bit address bus
-
-            _dataBus = systemBus;
-            _inst = new Z80Instructionset(this, _regs, systemBus);
-            _disasm = new CpuZ80Disassembler(this, _regs, systemBus);
-        }
-
         /// <inheritdoc/>
         /// <remarks>
         /// The stack and the vector table of interrupt mode 2 are data too. The bytes of an instruction are not, wherever
@@ -141,7 +143,10 @@ namespace RetroCore.CPU.Z80
             return true;
         }
 
-        /// <summary>Hardware-reset the CPU — delegates to base (clears IRQ latch, StopMode, counters) then resets the Z80 register file.</summary>
+        /// <summary>
+        /// Hardware-reset the CPU — delegates to base (clears IRQ latch, StopMode, counters) then resets the Z80
+        /// register file.
+        /// </summary>
         public override void Reset()
         {
             base.Reset();
@@ -149,12 +154,16 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Retire exactly one Z80 instruction: fetch at <c>PC</c>, decode
-        /// (including prefix bytes), advance <c>PC</c> past the instruction's
-        /// bytes, dispatch to the handler, then account cycles on the base
-        /// CPU counters. Non-virtual per PACKAGE-STANDARD.md §6.9 so the
-        /// JIT can inline through. Returns the cycles consumed.
+        /// Runs exactly one Z80 instruction, or accepts one interrupt.
         /// </summary>
+        /// <remarks>
+        /// Fetches at <c>PC</c>, decodes (including prefix bytes), advances <c>PC</c> past the instruction's bytes,
+        /// dispatches to the handler, then accounts the cycles on the base CPU counters. Not virtual, so the JIT can
+        /// inline through it.
+        /// </remarks>
+        /// <returns>
+        /// The T-states used; 0 when a breakpoint stopped the CPU first.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ExecuteOne()
         {
@@ -220,7 +229,7 @@ namespace RetroCore.CPU.Z80
                 return nopCycles;
             }
 
-            _regs.fetchedInstructionRef = fetched;
+            _regs.FetchedInstruction = fetched;
             Z80Instruction inst = fetched.Instruction!;
             int cycles = inst.Cycles;
             // Prefix fallbacks paid 4 T-states for the prefix fetch before
@@ -253,11 +262,25 @@ namespace RetroCore.CPU.Z80
             return actualCycles;
         }
 
+        // Bytes of the call at pc, 0 when the instruction is not a call.
+        private uint CallLength(uint pc)
+        {
+            byte opcode = ReadByteForDebugger(pc);
+            if (opcode == 0xCD || (opcode & 0xC7) == 0xC4) return 3;    // CALL nn, CALL cc,nn
+            return (opcode & 0xC7) == 0xC7 ? 1u : 0u;                   // RST p
+        }
+
         /// <summary>
-        /// Count first machine cycles in R: one for each opcode or prefix byte that is fetched as such, and one
-        /// when an interrupt is taken. DD CB and FD CB count two, their last two bytes none. Bit 7 stays as LD R,A
-        /// left it ("The Undocumented Z80 Documented", 6.1; Zilog UM008011-0816 p. 3).
+        /// Counts first machine cycles in R.
         /// </summary>
+        /// <remarks>
+        /// One for each opcode or prefix byte that is fetched as such, and one when an interrupt is taken. DD CB and FD
+        /// CB count two, their last two bytes none. Bit 7 stays as LD R,A left it ("The Undocumented Z80 Documented",
+        /// 6.1; Zilog UM008011-0816 p. 3).
+        /// </remarks>
+        /// <param name="cycles">
+        /// How many to count.
+        /// </param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void CountRefresh(int cycles)
         {

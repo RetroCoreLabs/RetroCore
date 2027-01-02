@@ -34,26 +34,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        // RET-without-CALL: prepare a fake return address on the stack, then
-        // RET without a matching CALL.
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  21 50 00        LD   HL, $0050
-        //   $0006  E5              PUSH HL              ; push $0050 onto stack (SP=$FFFD)
-        //   $0007  C9              RET                  ; pop $0050, PC = $0050
-        //   $0050  3E 7E           LD   A, $7E
-        //   $0052  76              HALT
-        private static byte[] RetWithoutCallProgram()
-        {
-            byte[] p = new byte[0x54];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0x21; p[0x04] = 0x50; p[0x05] = 0x00;
-            p[0x06] = 0xE5;
-            p[0x07] = 0xC9;
-            p[0x50] = 0x3E; p[0x51] = 0x7E;
-            p[0x52] = 0x76;
-            return p;
-        }
-
         [Test]
         public void RetWithoutCall_TrackerDriftsGracefully_NoCrash()
         {
@@ -95,7 +75,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             for (int i = 0; i < 30; i++)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
             Assert.That(machine.Z80.Registers.A, Is.EqualTo((byte)0x7E),
                 "HANDLER at $0050 must have run — proves the RET-without-CALL transferred control.");
@@ -122,6 +102,26 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // RET-without-CALL: prepare a fake return address on the stack, then
+        // RET without a matching CALL.
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  21 50 00        LD   HL, $0050
+        //   $0006  E5              PUSH HL              ; push $0050 onto stack (SP=$FFFD)
+        //   $0007  C9              RET                  ; pop $0050, PC = $0050
+        //   $0050  3E 7E           LD   A, $7E
+        //   $0052  76              HALT
+        private static byte[] RetWithoutCallProgram()
+        {
+            byte[] p = new byte[0x54];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0x21; p[0x04] = 0x50; p[0x05] = 0x00;
+            p[0x06] = 0xE5;
+            p[0x07] = 0xC9;
+            p[0x50] = 0x3E; p[0x51] = 0x7E;
+            p[0x52] = 0x76;
+            return p;
         }
     }
 }

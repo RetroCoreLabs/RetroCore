@@ -35,22 +35,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  C3 12 00        JP   $0012        ; jumps INTO SUB, past its entry at $0010
-        //   $0010  3E 11           LD   A, $11       ; SUB entry — SKIPPED via JP-into-middle
-        //   $0012  3E 22           LD   A, $22       ; jump-target (SUB+2): land here, A = $22
-        //   $0014  76              HALT
-        private static byte[] JpIntoMiddleProgram()
-        {
-            byte[] p = new byte[0x16];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xC3; p[0x04] = 0x12; p[0x05] = 0x00;
-            p[0x10] = 0x3E; p[0x11] = 0x11;
-            p[0x12] = 0x3E; p[0x13] = 0x22;
-            p[0x14] = 0x76;
-            return p;
-        }
-
         [Test]
         public void JpIntoMiddleOfFunction_TrackerStaysEmpty_DapRendersOffset()
         {
@@ -91,7 +75,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             for (int i = 0; i < 20; i++)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
 
             Assert.That(machine.Z80.Registers.A, Is.EqualTo((byte)0x22),
@@ -121,6 +105,22 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  C3 12 00        JP   $0012        ; jumps INTO SUB, past its entry at $0010
+        //   $0010  3E 11           LD   A, $11       ; SUB entry — SKIPPED via JP-into-middle
+        //   $0012  3E 22           LD   A, $22       ; jump-target (SUB+2): land here, A = $22
+        //   $0014  76              HALT
+        private static byte[] JpIntoMiddleProgram()
+        {
+            byte[] p = new byte[0x16];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xC3; p[0x04] = 0x12; p[0x05] = 0x00;
+            p[0x10] = 0x3E; p[0x11] = 0x11;
+            p[0x12] = 0x3E; p[0x13] = 0x22;
+            p[0x14] = 0x76;
+            return p;
         }
     }
 }

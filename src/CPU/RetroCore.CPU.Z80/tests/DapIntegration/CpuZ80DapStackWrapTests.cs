@@ -22,30 +22,16 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
-    /// Z80 SP wraparound — pushing past $0000 wraps to $FFFF. Z80 SP is
-    /// 16-bit (matches 8080), so this contract applies natively. Mirrors
-    /// <c>Cpu8080DapStackWrapTests</c>.
+    /// Z80 SP wraparound — pushing past $0000 wraps to $FFFF.
     /// </summary>
+    /// <remarks>
+    /// Z80 SP is 16-bit (matches 8080), so this contract applies natively. Mirrors <c>Cpu8080DapStackWrapTests</c>.
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapStackWrapTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // PUSH at SP = $0001 wraps SP to $FFFF, writing into memory[$0000] and memory[$FFFF].
-        //   $0000  31 01 00        LD   SP, $0001    ; SP one byte above wrap
-        //   $0003  21 50 00        LD   HL, $0050
-        //   $0006  E5              PUSH HL           ; SP wraps to $FFFF
-        //   $0007  76              HALT
-        private static byte[] WrapAroundProgram()
-        {
-            byte[] p = new byte[0x08];
-            p[0x00] = 0x31; p[0x01] = 0x01; p[0x02] = 0x00;
-            p[0x03] = 0x21; p[0x04] = 0x50; p[0x05] = 0x00;
-            p[0x06] = 0xE5;
-            p[0x07] = 0x76;
-            return p;
-        }
 
         [Test]
         public void StackWraparound_PushPastZero_DoesNotCrashTrackerOrDap()
@@ -101,9 +87,9 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             for (int i = 0; i < 10; i++)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
-            Assert.That(machine.Z80.Registers.stopMode, Is.Not.EqualTo(StopMode.NONE),
+            Assert.That(machine.Z80.Registers.StopMode, Is.Not.EqualTo(StopMode.NONE),
                 "the program must come to its HALT within 10 instructions");
 
             DapTestReporter.EndTest(Fixture,
@@ -113,6 +99,21 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // PUSH at SP = $0001 wraps SP to $FFFF, writing into memory[$0000] and memory[$FFFF].
+        //   $0000  31 01 00        LD   SP, $0001    ; SP one byte above wrap
+        //   $0003  21 50 00        LD   HL, $0050
+        //   $0006  E5              PUSH HL           ; SP wraps to $FFFF
+        //   $0007  76              HALT
+        private static byte[] WrapAroundProgram()
+        {
+            byte[] p = new byte[0x08];
+            p[0x00] = 0x31; p[0x01] = 0x01; p[0x02] = 0x00;
+            p[0x03] = 0x21; p[0x04] = 0x50; p[0x05] = 0x00;
+            p[0x06] = 0xE5;
+            p[0x07] = 0x76;
+            return p;
         }
     }
 }

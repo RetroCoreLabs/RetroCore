@@ -39,6 +39,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// One write and one read of each port in a round, in the given control mode.
         /// </summary>
+        /// <param name="peripheralControl">
+        /// The byte for the Peripheral Control Register.
+        /// </param>
         [Test, Explicit("Timing, run by hand in Release")]
         public void PortAccess([Values(0x00, 0x88, 0xAA)] int peripheralControl)
         {

@@ -14,10 +14,12 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests
 {
     /// <summary>
-    /// Performance tests for the Z80 — matches PACKAGE-STANDARD.md §7.1
-    /// (1M-instruction absolute-floor gate). Mirrors the 8080 fixture so the
-    /// two packages can be benchmarked side-by-side in CI logs.
+    /// Performance tests for the Z80: an absolute floor of 1 million instructions per second, measured over 1 million
+    /// instructions.
     /// </summary>
+    /// <remarks>
+    /// Mirrors the 8080 fixture, so the two packages can be compared side by side in the logs.
+    /// </remarks>
     [TestFixture]
     [Category("Performance")]
     public class CpuZ80PerfTests : CpuZ80TestFixture
@@ -32,7 +34,7 @@ namespace RetroCore.CPU.Z80.Tests
         public void Perf_OneMillionNOPs_MeetsFloorAndRecordsHistory()
         {
             // Fill bus with NOP — PC will wrap at 64K for the long loop.
-            Array.Clear(bus.Memory, 0, bus.Memory.Length);
+            Array.Clear(Bus.Memory, 0, Bus.Memory.Length);
 
             string perfFolder = ResolvePerfFolder();
             PerfRunOutcome outcome = PerfHarness.RunAndRecord(
@@ -40,7 +42,7 @@ namespace RetroCore.CPU.Z80.Tests
                 cpuLevel: CpuLevelName,
                 benchmarkName: "TightLoopNOP",
                 perfFolder: perfFolder,
-                executeOne: () => cpu.ExecuteOne(),
+                executeOne: () => Cpu.ExecuteOne(),
                 instructionCount: MeasureIterations,
                 warmupIterations: WarmupIterations);
 
@@ -64,13 +66,13 @@ namespace RetroCore.CPU.Z80.Tests
                 0x01, 0x10, 0x00,             // LD BC,0x0010
                 0xC9,                         // RET — pops from SP which wraps; accepted in perf harness
             };
-            for (int i = 0; i < bus.Memory.Length; i++)
-                bus.Memory[i] = pattern[i % pattern.Length];
+            for (int i = 0; i < Bus.Memory.Length; i++)
+                Bus.Memory[i] = pattern[i % pattern.Length];
 
             // Seed SP so RET doesn't dereference garbage — pop takes whatever's at 0xFF00.
-            cpu.Registers.SP = 0xFFFE;
-            bus.Memory[0xFFFE] = 0x00;
-            bus.Memory[0xFFFF] = 0x00;   // after pop PC = 0 → loop continues
+            Cpu.Registers.SP = 0xFFFE;
+            Bus.Memory[0xFFFE] = 0x00;
+            Bus.Memory[0xFFFF] = 0x00;   // after pop PC = 0 → loop continues
 
             string perfFolder = ResolvePerfFolder();
             PerfRunOutcome outcome = PerfHarness.RunAndRecord(
@@ -78,7 +80,7 @@ namespace RetroCore.CPU.Z80.Tests
                 cpuLevel: CpuLevelName,
                 benchmarkName: "MixedInstructionLoop",
                 perfFolder: perfFolder,
-                executeOne: () => cpu.ExecuteOne(),
+                executeOne: () => Cpu.ExecuteOne(),
                 instructionCount: MeasureIterations,
                 warmupIterations: WarmupIterations);
 
@@ -89,9 +91,11 @@ namespace RetroCore.CPU.Z80.Tests
         }
 
         /// <summary>
-        /// Resolve the <c>perf/</c> folder at the package root from the test
-        /// bin directory — pkg/tests/bin/Config/net10.0 — four segments up.
+        /// Finds the <c>perf/</c> folder at the package root, four folders above the folder the tests run in.
         /// </summary>
+        /// <returns>
+        /// The path of the folder.
+        /// </returns>
         private static string ResolvePerfFolder()
         {
             string testDir = TestContext.CurrentContext.TestDirectory;

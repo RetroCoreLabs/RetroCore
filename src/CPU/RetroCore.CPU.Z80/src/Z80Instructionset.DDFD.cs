@@ -10,28 +10,44 @@ using RetroCore.CPU.Base;
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// DD- and FD-prefix dispatch — the IX / IY index-register variants of
-    /// HL-based opcodes. Both families share the same opcode layout and
-    /// behaviour — only the backing index register differs — so a single
-    /// set of handlers parameterized on <c>isIY</c> populates both tables.
-    ///
-    /// <para>Coverage is the documented opcode set plus the
-    /// <c>ADD IX/IY,rp</c>, <c>LD IX/IY,nn</c>, <c>LD (nn),IX/IY</c>,
-    /// <c>LD IX/IY,(nn)</c>, <c>INC/DEC IX/IY</c>, <c>PUSH/POP IX/IY</c>,
-    /// <c>EX (SP),IX/IY</c>, <c>JP (IX/IY)</c>, <c>LD SP,IX/IY</c> group,
-    /// plus the indexed (IX+d) / (IY+d) load/store, ALU, INC/DEC, and LD n
-    /// variants.</para>
-    ///
-    /// <para>The opcodes that name H or L work on the high or low half of the index
-    /// register (<c>IXH</c>, <c>IXL</c>, <c>IYH</c>, <c>IYL</c>). Zilog's manual leaves these
-    /// out, but the chip has them and much software uses them; the source is Sean Young,
-    /// "The Undocumented Z80 Documented", the chapter on the DD and FD prefixes. An opcode
-    /// that uses neither HL, H nor L is not registered here: it runs from the root table
-    /// through the <c>IsPrefixFallback</c> path (the prefix costs 4 T-states).</para>
+    /// DD- and FD-prefix dispatch: the IX and IY variants of the HL-based opcodes.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Both families share the same opcode layout and behaviour and differ only in the index register, so a single set
+    /// of handlers with the parameter <c>isIY</c> fills both tables.
+    /// </para>
+    /// <para>
+    /// Coverage is the documented opcode set: the <c>ADD IX/IY,rp</c>, <c>LD IX/IY,nn</c>, <c>LD (nn),IX/IY</c>, <c>LD
+    /// IX/IY,(nn)</c>, <c>INC/DEC IX/IY</c>, <c>PUSH/POP IX/IY</c>, <c>EX (SP),IX/IY</c>, <c>JP (IX/IY)</c>, <c>LD
+    /// SP,IX/IY</c> group, plus the indexed (IX+d) and (IY+d) load and store, ALU, INC, DEC and LD n variants.
+    /// </para>
+    /// <para>
+    /// The opcodes that name H or L work on the high or low half of the index register (<c>IXH</c>, <c>IXL</c>,
+    /// <c>IYH</c>, <c>IYL</c>). Zilog's manual leaves these out, but the chip has them and much software uses them; the
+    /// source is Sean Young, "The Undocumented Z80 Documented", the chapter on the DD and FD prefixes. An opcode that
+    /// uses neither HL, H nor L is not registered here: it runs from the root table through the <c>IsPrefixFallback</c>
+    /// path (the prefix costs 4 T-states).
+    /// </para>
+    /// </remarks>
     public partial class Z80Instructionset
     {
-        /// <summary>Register every DD-prefix and FD-prefix handler. Called from <see cref="initializeInstructions"/>.</summary>
+        // Register numbers in an opcode: 4 is H and 5 is L, 6 stands for (HL).
+        private const int GprH = 4;
+        private const int GprL = 5;
+        private const int GprMemory = 6;
+
+        /// <summary>
+        /// An 8-bit ALU operation on A, such as <see cref="OpAdd"/>.
+        /// </summary>
+        /// <param name="operand">
+        /// The other operand.
+        /// </param>
+        private delegate void ByteAluOp(byte operand);
+
+        /// <summary>
+        /// Register every DD-prefix and FD-prefix handler. Called from <see cref="InitializeInstructions"/>.
+        /// </summary>
         private void RegisterDDFDPrefix()
         {
             RegisterIndexPrefix(isIY: false);
@@ -46,9 +62,9 @@ namespace RetroCore.CPU.Z80
             AddIndex(isIY, 0x29, "ADD IX,IX",  () => DoAddIdxRp(isIY, GetIX(isIY)), cycles: 15);
             AddIndex(isIY, 0x39, "ADD IX,SP",  () => DoAddIdxRp(isIY, _regs.State.SP), cycles: 15);
 
-            AddIndex(isIY, 0x21, "LD IX,nn",   () => SetIX(isIY, _regs.fetched!.OperandData), cycles: 14, operand: Z80OperandKind.Immediate16);
-            AddIndex(isIY, 0x22, "LD (nn),IX", () => _bus.WriteMemory16(_regs.fetched!.OperandData, GetIX(isIY)), cycles: 20, operand: Z80OperandKind.Address16);
-            AddIndex(isIY, 0x2A, "LD IX,(nn)", () => SetIX(isIY, _bus.ReadMemory16(_regs.fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
+            AddIndex(isIY, 0x21, "LD IX,nn",   () => SetIX(isIY, _regs.Fetched!.OperandData), cycles: 14, operand: Z80OperandKind.Immediate16);
+            AddIndex(isIY, 0x22, "LD (nn),IX", () => _bus.WriteMemory16(_regs.Fetched!.OperandData, GetIX(isIY)), cycles: 20, operand: Z80OperandKind.Address16);
+            AddIndex(isIY, 0x2A, "LD IX,(nn)", () => SetIX(isIY, _bus.ReadMemory16(_regs.Fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
             AddIndex(isIY, 0x23, "INC IX",     () => SetIX(isIY, (ushort)(GetIX(isIY) + 1)), cycles: 10);
             AddIndex(isIY, 0x2B, "DEC IX",     () => SetIX(isIY, (ushort)(GetIX(isIY) - 1)), cycles: 10);
 
@@ -65,13 +81,13 @@ namespace RetroCore.CPU.Z80
             for (int i = 0; i < ldRIdxOps.Length; i++)
             {
                 int dst = ldRIdxDst[i];
-                AddIndex(isIY, ldRIdxOps[i], $"LD r,(IX+d)", () => DoLd_r_IdxD(isIY, dst), cycles: 19, operand: Z80OperandKind.Displacement8);
+                AddIndex(isIY, ldRIdxOps[i], $"LD r,(IX+d)", () => LoadRegisterFromIndexed(isIY, dst), cycles: 19, operand: Z80OperandKind.Displacement8);
             }
             for (int src = 0; src < 8; src++)
             {
                 if (src == 6) continue; // no LD (IX+d),(HL)
                 int srcCopy = src;
-                AddIndex(isIY, (byte)(0x70 | src), $"LD (IX+d),r", () => DoLd_IdxD_r(isIY, srcCopy), cycles: 19, operand: Z80OperandKind.Displacement8);
+                AddIndex(isIY, (byte)(0x70 | src), $"LD (IX+d),r", () => StoreRegisterIndexed(isIY, srcCopy), cycles: 19, operand: Z80OperandKind.Displacement8);
             }
 
             // ── LD (IX+d),n — immediate store ──
@@ -79,7 +95,7 @@ namespace RetroCore.CPU.Z80
             // The fetch pipeline's Displacement8 kind only reads the displacement;
             // the immediate is read inline from OperandData by adjusting
             // InstructionSize after the displacement is consumed.
-            AddIndex(isIY, 0x36, "LD (IX+d),n", () => DoLd_IdxD_n(isIY), cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0x36, "LD (IX+d),n", () => StoreImmediateIndexed(isIY), cycles: 19, operand: Z80OperandKind.Displacement8);
 
             // ── ALU with (IX+d) — ADD/ADC/SUB/SBC/AND/XOR/OR/CP A,(IX+d) ──
             AddIndex(isIY, 0x86, "ADD A,(IX+d)", () => DoAluIdx(isIY, OpAdd), cycles: 19, operand: Z80OperandKind.Displacement8);
@@ -98,17 +114,17 @@ namespace RetroCore.CPU.Z80
             RegisterIndexHalves(isIY);
         }
 
-        // Register numbers in an opcode: 4 is H and 5 is L, 6 stands for (HL).
-        private const int GprH = 4;
-        private const int GprL = 5;
-        private const int GprMemory = 6;
-
         /// <summary>
-        /// Register the opcodes that work on one half of IX or IY: LD r,r' with H or L on
-        /// either side, LD n, INC, DEC and the eight sums and tests on A. A form that also uses
-        /// (HL) is left out: there the prefix changes the address only, and H and L stay
-        /// themselves (LD H,(IX+d)).
+        /// Registers the opcodes that work on one half of IX or IY: LD r,r' with H or L on either side, LD n, INC, DEC
+        /// and the eight sums and tests on A.
         /// </summary>
+        /// <remarks>
+        /// A form that also uses (HL) is left out: there the prefix changes the address only, and H and L stay
+        /// themselves (LD H,(IX+d)).
+        /// </remarks>
+        /// <param name="isIY">
+        /// True for IY (prefix FD), false for IX (prefix DD).
+        /// </param>
         private void RegisterIndexHalves(bool isIY)
         {
             string[] names = { "B", "C", "D", "E", "IXH", "IXL", "(HL)", "A" };
@@ -132,7 +148,7 @@ namespace RetroCore.CPU.Z80
                 int reg = half;
                 AddIndex(isIY, (byte)(0x04 | (half << 3)), $"INC {names[half]}", () => WriteGprOrHalf(isIY, reg, AluInc8(ReadGprOrHalf(isIY, reg))), cycles: 8, undocumented: true);
                 AddIndex(isIY, (byte)(0x05 | (half << 3)), $"DEC {names[half]}", () => WriteGprOrHalf(isIY, reg, AluDec8(ReadGprOrHalf(isIY, reg))), cycles: 8, undocumented: true);
-                AddIndex(isIY, (byte)(0x06 | (half << 3)), $"LD {names[half]},n", () => WriteGprOrHalf(isIY, reg, (byte)_regs.fetched!.OperandData), cycles: 11, operand: Z80OperandKind.Immediate8, undocumented: true);
+                AddIndex(isIY, (byte)(0x06 | (half << 3)), $"LD {names[half]},n", () => WriteGprOrHalf(isIY, reg, (byte)_regs.Fetched!.OperandData), cycles: 11, operand: Z80OperandKind.Immediate8, undocumented: true);
                 for (int op = 0; op < aluOps.Length; op++)
                 {
                     ByteAluOp aluOp = aluOps[op];
@@ -141,7 +157,30 @@ namespace RetroCore.CPU.Z80
             }
         }
 
-        /// <summary>Thin wrapper so the call sites above read as DD-like without cluttering with isIY conditionals.</summary>
+        /// <summary>
+        /// Registers an opcode in the table of IX or of IY, so the call sites need no test of <paramref name="isIY"/>.
+        /// </summary>
+        /// <param name="isIY">
+        /// True for IY (prefix FD), false for IX (prefix DD).
+        /// </param>
+        /// <param name="opcode">
+        /// The opcode byte, which is the index in the table.
+        /// </param>
+        /// <param name="name">
+        /// The assembler text for IX; for IY the register name is replaced.
+        /// </param>
+        /// <param name="handler">
+        /// Runs the instruction.
+        /// </param>
+        /// <param name="cycles">
+        /// Length in T-states; for a conditional branch the length when it is not taken.
+        /// </param>
+        /// <param name="operand">
+        /// The kind of operand bytes that follow the opcode.
+        /// </param>
+        /// <param name="undocumented">
+        /// True when Zilog's manual leaves the opcode out.
+        /// </param>
         private void AddIndex(bool isIY, byte opcode, string name, InstructionExecute handler, byte cycles, Z80OperandKind operand = Z80OperandKind.None, bool undocumented = false)
         {
             if (isIY) AddFD(opcode, name.Replace("IX", "IY"), handler, cycles, operand, undocumented);
@@ -150,12 +189,24 @@ namespace RetroCore.CPU.Z80
 
         // ─── IX / IY accessors ─────────────────────────────────────────────
         private ushort GetIX(bool isIY) => isIY ? _regs.State.IY : _regs.State.IX;
+
         private void SetIX(bool isIY, ushort value)
         {
             if (isIY) _regs.State.IY = value; else _regs.State.IX = value;
         }
 
-        /// <summary>Read a register by its opcode number, with the index register's halves in place of H and L.</summary>
+        /// <summary>
+        /// Reads a register by its opcode number, with the index register's halves in place of H and L.
+        /// </summary>
+        /// <param name="isIY">
+        /// True for IY (prefix FD), false for IX (prefix DD).
+        /// </param>
+        /// <param name="reg">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 7 is A.
+        /// </param>
+        /// <returns>
+        /// The value of the register.
+        /// </returns>
         private byte ReadGprOrHalf(bool isIY, int reg) => reg switch
         {
             GprH => (byte)(GetIX(isIY) >> 8),
@@ -163,7 +214,18 @@ namespace RetroCore.CPU.Z80
             _ => ReadGpr(reg),
         };
 
-        /// <summary>Write a register by its opcode number, with the index register's halves in place of H and L.</summary>
+        /// <summary>
+        /// Writes a register by its opcode number, with the index register's halves in place of H and L.
+        /// </summary>
+        /// <param name="isIY">
+        /// True for IY (prefix FD), false for IX (prefix DD).
+        /// </param>
+        /// <param name="reg">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 7 is A.
+        /// </param>
+        /// <param name="value">
+        /// The new value.
+        /// </param>
         private void WriteGprOrHalf(bool isIY, int reg, byte value)
         {
             switch (reg)
@@ -208,7 +270,7 @@ namespace RetroCore.CPU.Z80
         }
 
         // ─── (IX+d) addressing — effective-address helper ──────────────────
-        private ushort EffIdx(bool isIY) => (ushort)(GetIX(isIY) + _regs.fetched!.DisplacementOperand);
+        private ushort EffIdx(bool isIY) => (ushort)(GetIX(isIY) + _regs.Fetched!.DisplacementOperand);
 
         // The address for an instruction of three bytes, which takes five T-states to add the displacement, with
         // the address of the displacement byte on the bus: LD r,(IX+d) 19 (4, 4, 3, 5, 3) (Zilog p. 75); Sinclair
@@ -219,19 +281,19 @@ namespace RetroCore.CPU.Z80
             return EffIdx(isIY);
         }
 
-        private void DoLd_r_IdxD(bool isIY, int dstReg)
+        private void LoadRegisterFromIndexed(bool isIY, int dstReg)
         {
             byte v = _bus.ReadMemory(EffIdxAfterAdding(isIY));
             WriteGpr(dstReg, v);
         }
 
-        private void DoLd_IdxD_r(bool isIY, int srcReg)
+        private void StoreRegisterIndexed(bool isIY, int srcReg)
         {
             byte v = ReadGpr(srcReg);
             _bus.WriteMemory(EffIdxAfterAdding(isIY), v);
         }
 
-        private void DoLd_IdxD_n(bool isIY)
+        private void StoreImmediateIndexed(bool isIY)
         {
             // Two-operand encoding: DD 36 d n. The fetch pipeline stopped at
             // d (Displacement8). Pull n inline from PC.
@@ -243,9 +305,6 @@ namespace RetroCore.CPU.Z80
             Idle(LastByteAddress, 2);
             _bus.WriteMemory(ea, n);
         }
-
-        /// <summary>Delegate type matching the ALU op handlers in Z80Instructionset.Arithmetic.cs.</summary>
-        private delegate void ByteAluOp(byte operand);
 
         private void DoAluIdx(bool isIY, ByteAluOp op)
         {

@@ -66,13 +66,19 @@ namespace RetroCore.Machines.Coco
         Description = VdgColour.Description)]
     public abstract class Coco12MachineBase : CocoMachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IScreenTextMachine
     {
-        /// <summary>The machine option that picks the video chip of a CoCo 2.</summary>
+        /// <summary>
+        /// The machine option that picks the video chip of a CoCo 2.
+        /// </summary>
         internal const string VdgOption = "vdg";
 
-        /// <summary>The option's value for the MC6847T1, with small letters.</summary>
+        /// <summary>
+        /// The option's value for the MC6847T1, with small letters.
+        /// </summary>
         internal const string VdgT1 = "mc6847t1";
 
-        /// <summary>The option's value for the MC6847.</summary>
+        /// <summary>
+        /// The option's value for the MC6847.
+        /// </summary>
         internal const string VdgFirst = "mc6847";
 
         private const string VdgArg = "--" + VdgOption + "=";
@@ -110,10 +116,14 @@ namespace RetroCore.Machines.Coco
         private readonly Dictionary<string, string> _romOverrides =
             new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Direct VDG access for host framebuffer pulls and tests.</summary>
+        /// <summary>
+        /// Direct VDG access for host framebuffer pulls and tests.
+        /// </summary>
         public MC6847VDG Vdg => _vdg;
 
-        /// <summary>CoCo keyboard matrix — host input drives its KeyDown / KeyUp entry points.</summary>
+        /// <summary>
+        /// CoCo keyboard matrix — host input drives its KeyDown / KeyUp entry points.
+        /// </summary>
         public CocoKeyboardMatrix Keyboard => _keyboard;
 
         /// <summary>
@@ -155,7 +165,9 @@ namespace RetroCore.Machines.Coco
         /// bus + CPU from the model config, wires the chips, resolves the BASIC
         /// ROM(s), and performs the initial reset.
         /// </summary>
-        /// <param name="model">The CoCo 1 / CoCo 2 model to build.</param>
+        /// <param name="model">
+        /// The CoCo 1 / CoCo 2 model to build.
+        /// </param>
         protected Coco12MachineBase(CocoModel model)
             : this(BuildComponents(CocoModelConfigs.For(model)), CocoModelConfigs.For(model))
         {
@@ -244,7 +256,9 @@ namespace RetroCore.Machines.Coco
         /// Reads the 32 x 16 text screen through the MC6847 (<see cref="MC6847VDG.ReadTextScreen"/>):
         /// the display RAM the SAM points the VDG at. A debug read.
         /// </summary>
-        /// <returns>16 rows of 32 characters, or an empty array in a graphics mode.</returns>
+        /// <returns>
+        /// 16 rows of 32 characters, or an empty array in a graphics mode.
+        /// </returns>
         public string[] ReadScreenText() => _vdg.ReadTextScreen();
 
         // ─── MachineBase overrides ──────────────────────────────────────────
@@ -330,7 +344,15 @@ namespace RetroCore.Machines.Coco
             return (bus, cpu);
         }
 
-        /// <summary>Highest RAM address visible to the CPU in the VDG memory map (capped at <c>$7FFF</c>).</summary>
+        /// <summary>
+        /// Highest RAM address visible to the CPU in the VDG memory map (capped at <c>$7FFF</c>).
+        /// </summary>
+        /// <param name="config">
+        /// The model the machine is built for.
+        /// </param>
+        /// <returns>
+        /// The address of the last byte of RAM the CPU sees.
+        /// </returns>
         private static int VisibleRamEnd(CocoModelConfig config)
         {
             int size = config.RamSizeBytes;
@@ -491,7 +513,9 @@ namespace RetroCore.Machines.Coco
         /// Source: Radio Shack, Color Computer Disk Interface Service Manual, 26-3022, pages 2 and 4. A ROM given
         /// with <c>--rom:cart</c> stays: it is then the ROM in the interface (a DOS other than Disk BASIC).
         /// </remarks>
-        /// <returns>False when there is no ROM for it; the log says which file is missing.</returns>
+        /// <returns>
+        /// False when there is no ROM for it; the log says which file is missing.
+        /// </returns>
         private bool InsertDiskInterface()
         {
             if (_hasDiskInterface) return true;
@@ -528,7 +552,9 @@ namespace RetroCore.Machines.Coco
 
         // ─── Event wiring (ported from Dragon32Machine, CoCo keyboard) ───────
 
-        /// <summary>Wires VDG VSYNC/HSYNC edges to PIA0 CB1/CA1 (inverted on the PCB).</summary>
+        /// <summary>
+        /// Wires VDG VSYNC/HSYNC edges to PIA0 CB1/CA1 (inverted on the PCB).
+        /// </summary>
         private void WireVdgToPia0Sync()
         {
             _vdg.OnVsync += isActive =>
@@ -538,7 +564,9 @@ namespace RetroCore.Machines.Coco
                 _pia0.SetControlLine(ControlPin.CA1, isActive ? SignalEdge.HIGH_LOW : SignalEdge.LOW_HIGH);
         }
 
-        /// <summary>VDG fetches display data through the bus (whatever the SAM has mapped at that address).</summary>
+        /// <summary>
+        /// VDG fetches display data through the bus (whatever the SAM has mapped at that address).
+        /// </summary>
         private void WireVdgMemoryReads()
         {
             _vdg.OnReadMemory += (ushort address, ref byte value) =>
@@ -547,7 +575,9 @@ namespace RetroCore.Machines.Coco
             };
         }
 
-        /// <summary>PIA0 IRQ to CPU IRQ, PIA1 IRQ to CPU FIRQ.</summary>
+        /// <summary>
+        /// PIA0 IRQ to CPU IRQ, PIA1 IRQ to CPU FIRQ.
+        /// </summary>
         private void WirePiaInterrupts()
         {
             _pia0.OnInterrupt += active =>
@@ -563,7 +593,9 @@ namespace RetroCore.Machines.Coco
             };
         }
 
-        /// <summary>PIA0 Port B = keyboard columns (output), Port A = keyboard rows (input), with the joystick buttons and the comparator on the same port.</summary>
+        /// <summary>
+        /// PIA0 Port B = keyboard columns (output), Port A = keyboard rows (input), with the joystick buttons and the comparator on the same port.
+        /// </summary>
         private void WirePia0Keyboard()
         {
             _pia0.OnPortWrite += (PortType pt, byte value) =>
@@ -615,7 +647,9 @@ namespace RetroCore.Machines.Coco
             _joystick.Set(port.Index, port.State);
         }
 
-        /// <summary>PIA1 Port B bits 3-7 drive the VDG mode lines (CSS, GM0-2, *A/G).</summary>
+        /// <summary>
+        /// PIA1 Port B bits 3-7 drive the VDG mode lines (CSS, GM0-2, *A/G).
+        /// </summary>
         /// <remarks>
         /// Source: Radio Shack, Color Computer 2 Service Manual, 26-3026/3027, the schematic. With an MC6847T1,
         /// bit 4 (GM0) brings in the small letters, bit 5 (GM1) inverse text and bit 6 (GM2) the bright border.
@@ -633,7 +667,9 @@ namespace RetroCore.Machines.Coco
             };
         }
 
-        /// <summary>SAM register changes re-drive the VDG mode + display-offset mirror.</summary>
+        /// <summary>
+        /// SAM register changes re-drive the VDG mode + display-offset mirror.
+        /// </summary>
         private void WireSamOverlays()
         {
             _sam.OnUpdateRegisters += regs =>

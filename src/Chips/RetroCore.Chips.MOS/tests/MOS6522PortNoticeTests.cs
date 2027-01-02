@@ -78,9 +78,14 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// When CA2 goes low after a write of register 1, the port already holds the byte of that
         /// very write. CA2 is the "data ready" signal (BBC Microcomputer Advanced User Guide, section
-        /// 22.2.2), so whatever it strobes must find the new byte. Every byte value, in handshake and
-        /// in pulse mode.
+        /// 22.2.2), so whatever it strobes must find the new byte.
         /// </summary>
+        /// <remarks>
+        /// Every byte value, in handshake and in pulse mode.
+        /// </remarks>
+        /// <param name="ca2Mode">
+        /// The mode of CA2: 4 = handshake, 5 = pulse.
+        /// </param>
         [Test]
         public void PortAWrite_TheNewByteIsOnThePort_WhenCa2GoesLow([Values(4, 5)] int ca2Mode)
         {
@@ -116,12 +121,15 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Port A: every write of register 1 is told, with the byte and the direction register. A
-        /// new byte is told as new output, once. The same byte again is told as a write but not as new
-        /// output.
+        /// new byte is told as new output, once.
         /// </summary>
         /// <remarks>
-        /// These notices are RetroCore's own; no document describes them.
+        /// The same byte again is told as a write but not as new output. These notices are
+        /// RetroCore's own; no document describes them.
         /// </remarks>
+        /// <param name="direction">
+        /// The direction register of the port: 1 = output.
+        /// </param>
         [Test]
         public void PortAWrite_IsToldOnce_AndNewOutputOnlyWhenTheByteChanges(
             [Values((byte)0x00, (byte)0x3C, (byte)0xFF)] byte direction)
@@ -149,6 +157,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The data sheet gives the register ("same as register 1 except no handshake"); which notice
         /// comes is RetroCore's own.
         /// </remarks>
+        /// <param name="ca2Mode">
+        /// The mode of CA2, the three mode bits of the Peripheral Control Register.
+        /// </param>
         [Test]
         public void PortAWriteWithoutHandshake_SetsTheOutput_AndIsNotToldAsAWrite([Range(0, 7)] int ca2Mode)
         {
@@ -172,6 +183,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <remarks>
         /// These notices are RetroCore's own; no document describes them.
         /// </remarks>
+        /// <param name="direction">
+        /// The direction register of the port: 1 = output.
+        /// </param>
         [Test]
         public void PortBWrite_IsToldEveryTime([Values((byte)0x00, (byte)0x3C, (byte)0xFF)] byte direction)
         {
@@ -190,6 +204,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A read is told with the byte the processor got. The board pulls no output low, so output
         /// bits show the output register on both ports.
         /// </summary>
+        /// <param name="register">
+        /// The register that is read: 0, 1 or 15.
+        /// </param>
         [Test]
         public void PortReads_AreToldWithTheByteRead([Values(0u, 1u, 15u)] uint register)
         {
@@ -232,6 +249,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// direction changes (data sheet table 2-2 and 2-3: "no effect on pin level, until DDR
         /// changed").
         /// </summary>
+        /// <param name="isPortB">
+        /// True for port B, false for port A.
+        /// </param>
         [Test]
         public void ByteWrittenWhileThePinsAreInputs_ShowsWhenTheyBecomeOutputs([Values] bool isPortB)
         {
@@ -256,6 +276,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Puts the chip in a state where a read has something to do: all flags set and enabled, both
         /// counters running, latching on, and CA2 in the given mode.
         /// </summary>
+        /// <param name="ca2Mode">
+        /// The mode of CA2, the three mode bits of the Peripheral Control Register.
+        /// </param>
         private void MakeBusy(int ca2Mode)
         {
             _via.WriteByte(RegDdrA, 0x0F);
@@ -304,6 +327,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// moves no line, gives no notice and is not counted as an access. A real read then gives the
         /// byte the look showed.
         /// </summary>
+        /// <param name="register">
+        /// The register that is looked at, 0 to 15.
+        /// </param>
+        /// <param name="ca2Mode">
+        /// The mode of CA2, the three mode bits of the Peripheral Control Register.
+        /// </param>
         [Test]
         public void Peek_ChangesNothing_AndShowsWhatAReadGives([Range(0, 15)] int register, [Values(0, 1, 4, 5)] int ca2Mode)
         {

@@ -64,9 +64,11 @@ namespace RetroCore.CPU.Z80
 
         /// <summary>
         /// The first four T-states of the cycle that accepts a maskable interrupt, two of them wait states: the program
-        /// counter is on the address bus, and the device gives its byte at the end (p. 12, figure 9). A
-        /// <see cref="Refresh"/> follows.
+        /// counter is on the address bus, and the device gives its byte at the end (p. 12, figure 9).
         /// </summary>
+        /// <remarks>
+        /// A <see cref="Refresh"/> follows.
+        /// </remarks>
         InterruptAcknowledge,
 
         /// <summary>

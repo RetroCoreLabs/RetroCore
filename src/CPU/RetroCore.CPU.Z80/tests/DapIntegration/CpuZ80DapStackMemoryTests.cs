@@ -27,24 +27,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        //   $0000  31 FF FF        LD SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010
-        //   $0006  00              NOP   (return-landing PC)
-        //   $0007  76              HALT
-        //   $0010  3E 42           LD A, $42
-        //   $0012  C9              RET
-        private static byte[] StackProbeProgram()
-        {
-            byte[] p = new byte[0x14];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x00;
-            p[0x07] = 0x76;
-            p[0x10] = 0x3E; p[0x11] = 0x42;
-            p[0x12] = 0xC9;
-            return p;
-        }
-
         [Test]
         public void StackMemory_CallPushesReturnAddress_RetPopsIt()
         {
@@ -65,7 +47,8 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                 [0x0010] = "SUB",
             };
             MutableSymbolProvider symbols = new MutableSymbolProvider();
-            foreach (KeyValuePair<uint, string> kv in syms) symbols.Add(kv.Key, kv.Value);
+            Dictionary<uint, string>.Enumerator entries = syms.GetEnumerator();
+            while (entries.MoveNext()) symbols.Add(entries.Current.Key, entries.Current.Value);
             machine.Cpu.SymbolProvider = symbols;
             CallStackTracker tracker = new CallStackTracker(symbols);
             machine.Cpu.CallStack = tracker;
@@ -123,6 +106,24 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
 
             string outPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "DapTestReport.md");
             DapTestReporter.WriteReport(Fixture, outPath);
+        }
+
+        //   $0000  31 FF FF        LD SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010
+        //   $0006  00              NOP   (return-landing PC)
+        //   $0007  76              HALT
+        //   $0010  3E 42           LD A, $42
+        //   $0012  C9              RET
+        private static byte[] StackProbeProgram()
+        {
+            byte[] p = new byte[0x14];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x00;
+            p[0x07] = 0x76;
+            p[0x10] = 0x3E; p[0x11] = 0x42;
+            p[0x12] = 0xC9;
+            return p;
         }
     }
 }

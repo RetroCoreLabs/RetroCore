@@ -33,34 +33,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        // Recursive countdown — byte-identical to the 8080 program (Z80 is
-        // binary-compatible for CALL / RET / JP / CP / DEC A on this slice).
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  3E 03           LD   A, $03         ; recursion depth = 3
-        //   $0005  CD 10 00        CALL $0010          ; -> RECURSE
-        //   $0008  76              HALT
-        //   $0010  FE 00           CP   $00            ; RECURSE: if (A == 0) RET
-        //   $0012  CA 1A 00        JP   Z, $001A
-        //   $0015  3D              DEC  A              ; A -= 1
-        //   $0016  CD 10 00        CALL $0010          ; recurse
-        //   $0019  C9              RET
-        //   $001A  C9              RET                 ; base-case return
-        private static byte[] RecursionProgram()
-        {
-            byte[] p = new byte[0x1C];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0x3E; p[0x04] = 0x03;
-            p[0x05] = 0xCD; p[0x06] = 0x10; p[0x07] = 0x00;
-            p[0x08] = 0x76;
-            p[0x10] = 0xFE; p[0x11] = 0x00;
-            p[0x12] = 0xCA; p[0x13] = 0x1A; p[0x14] = 0x00;
-            p[0x15] = 0x3D;
-            p[0x16] = 0xCD; p[0x17] = 0x10; p[0x18] = 0x00;
-            p[0x19] = 0xC9;
-            p[0x1A] = 0xC9;
-            return p;
-        }
-
         [Test]
         public void Recursion_FramesGrowAndUnwindCleanly()
         {
@@ -129,7 +101,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             while (safety-- > 0)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
             Assert.That(tracker.Depth, Is.EqualTo(0),
                 "After full unwind the tracker must be empty — every recursive entry returned.");
@@ -144,6 +116,34 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // Recursive countdown — byte-identical to the 8080 program (Z80 is
+        // binary-compatible for CALL / RET / JP / CP / DEC A on this slice).
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  3E 03           LD   A, $03         ; recursion depth = 3
+        //   $0005  CD 10 00        CALL $0010          ; -> RECURSE
+        //   $0008  76              HALT
+        //   $0010  FE 00           CP   $00            ; RECURSE: if (A == 0) RET
+        //   $0012  CA 1A 00        JP   Z, $001A
+        //   $0015  3D              DEC  A              ; A -= 1
+        //   $0016  CD 10 00        CALL $0010          ; recurse
+        //   $0019  C9              RET
+        //   $001A  C9              RET                 ; base-case return
+        private static byte[] RecursionProgram()
+        {
+            byte[] p = new byte[0x1C];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0x3E; p[0x04] = 0x03;
+            p[0x05] = 0xCD; p[0x06] = 0x10; p[0x07] = 0x00;
+            p[0x08] = 0x76;
+            p[0x10] = 0xFE; p[0x11] = 0x00;
+            p[0x12] = 0xCA; p[0x13] = 0x1A; p[0x14] = 0x00;
+            p[0x15] = 0x3D;
+            p[0x16] = 0xCD; p[0x17] = 0x10; p[0x18] = 0x00;
+            p[0x19] = 0xC9;
+            p[0x1A] = 0xC9;
+            return p;
         }
     }
 }

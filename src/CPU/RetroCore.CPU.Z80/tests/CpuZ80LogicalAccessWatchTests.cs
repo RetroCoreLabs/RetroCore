@@ -44,26 +44,26 @@ namespace RetroCore.CPU.Z80.Tests
         [TestCase("ED4B1000", "R0010=F0 R0011=04")]   // LD BC,(nn)
         public void OneInstruction(string code, string accesses)
         {
-            Convert.FromHexString(code).CopyTo(bus.Memory, Program);
-            bus.Memory[0x0010] = 0xF0;
-            bus.Memory[0x0011] = 0x04;
-            bus.Memory[0x0300] = 0x77;
-            cpu.Registers.A = 0x33;
-            cpu.Registers.HL = 0x0300;
-            cpu.Registers.DE = 0x0400;
-            cpu.Registers.BC = 0x0002;
-            cpu.Registers.IX = 0x0300;
-            cpu.Registers.PC = Program;
+            Convert.FromHexString(code).CopyTo(Bus.Memory, Program);
+            Bus.Memory[0x0010] = 0xF0;
+            Bus.Memory[0x0011] = 0x04;
+            Bus.Memory[0x0300] = 0x77;
+            Cpu.Registers.A = 0x33;
+            Cpu.Registers.HL = 0x0300;
+            Cpu.Registers.DE = 0x0400;
+            Cpu.Registers.BC = 0x0002;
+            Cpu.Registers.IX = 0x0300;
+            Cpu.Registers.PC = Program;
             LogicalAccessNotes notes = new LogicalAccessNotes();
-            cpu.WatchLogicalAccesses(notes.Note);
+            Cpu.WatchLogicalAccesses(notes.Note);
 
-            cpu.ExecuteOne();
+            Cpu.ExecuteOne();
 
             Assert.That(notes.Take(), Is.EqualTo(accesses));
 
-            cpu.WatchLogicalAccesses(null);
-            cpu.Registers.PC = Program;
-            cpu.ExecuteOne();
+            Cpu.WatchLogicalAccesses(null);
+            Cpu.Registers.PC = Program;
+            Cpu.ExecuteOne();
             Assert.That(notes.Take(), Is.Empty, "nothing is told after the end");
         }
 
@@ -75,17 +75,17 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void AnInterruptInMode2_ReadsItsTable()
         {
-            bus.Memory[0x4010] = 0x00;
-            bus.Memory[0x4011] = 0x50;
-            cpu.Registers.PC = Program;
-            cpu.Registers.I = 0x40;
-            cpu.Registers.InterruptMode = InterruptMode.Mode2;
-            cpu.Registers.IFF1 = true;
+            Bus.Memory[0x4010] = 0x00;
+            Bus.Memory[0x4011] = 0x50;
+            Cpu.Registers.PC = Program;
+            Cpu.Registers.I = 0x40;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode2;
+            Cpu.Registers.IFF1 = true;
             LogicalAccessNotes notes = new LogicalAccessNotes();
-            cpu.WatchLogicalAccesses(notes.Note);
+            Cpu.WatchLogicalAccesses(notes.Note);
 
-            cpu.SetINT(0x10);
-            cpu.ExecuteOne();
+            Cpu.SetINT(0x10);
+            Cpu.ExecuteOne();
 
             Assert.That(notes.Take(), Is.EqualTo("WFEFF=02 WFEFE=00 R4010=00 R4011=50"));
         }

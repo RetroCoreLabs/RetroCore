@@ -35,6 +35,14 @@ namespace RetroCore.CPU.Z80
         // Address of the last byte of the instruction that is running. PC is already past it.
         private ushort LastByteAddress => (ushort)(_regs.State.PC - 1);
 
+        private static void SetIdle(Z80Instruction?[] table, byte tStates, params byte[] opcodes)
+        {
+            for (int i = 0; i < opcodes.Length; i++)
+            {
+                table[opcodes[i]]!.IdleAfterFetch = tStates;
+            }
+        }
+
         /// <summary>
         /// Runs T-states in which the instruction moves no data.
         /// </summary>
@@ -86,14 +94,6 @@ namespace RetroCore.CPU.Z80
             SetIdle(EdTable, 1, 0x47, 0x4F, 0x57, 0x5F);
             // INI, IND, INIR, INDR, OUTI, OUTD, OTIR and OTDR: 16 (4, 5, 3, 4) (p. 298 to 313).
             SetIdle(EdTable, 1, 0xA2, 0xAA, 0xB2, 0xBA, 0xA3, 0xAB, 0xB3, 0xBB);
-        }
-
-        private static void SetIdle(Z80Instruction?[] table, byte tStates, params byte[] opcodes)
-        {
-            for (int i = 0; i < opcodes.Length; i++)
-            {
-                table[opcodes[i]]!.IdleAfterFetch = tStates;
-            }
         }
     }
 }

@@ -8,13 +8,18 @@
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// Main-table arithmetic / logic / rotate handlers. Stage 3b of the
-    /// Z80 port. Every handler uses the <see cref="Z80Flags"/> helpers to
-    /// produce silicon-accurate S/Z/H/P(V)/N/C/X/U flag state.
+    /// Main-table arithmetic, logic and rotate handlers.
     /// </summary>
+    /// <remarks>
+    /// Every handler uses the <see cref="Z80Flags"/> helpers to produce silicon-accurate S, Z, H, P/V, N, C, X and U
+    /// flags.
+    /// </remarks>
     public partial class Z80Instructionset
     {
-        /// <summary>Register every arithmetic / logic / rotate-A handler into the <see cref="RootTable"/>. Called from <see cref="initializeInstructions"/>.</summary>
+        /// <summary>
+        /// Register every arithmetic / logic / rotate-A handler into the <see cref="RootTable"/>. Called from
+        /// <see cref="InitializeInstructions"/>.
+        /// </summary>
         private void RegisterArithmeticLogicRotate()
         {
             // ── 8-bit ADD / ADC / SUB / SBC / AND / XOR / OR / CP (register forms) ──
@@ -30,14 +35,14 @@ namespace RetroCore.CPU.Z80
             RegisterAlu8Register(0xB8, OpCp,  "CP");
 
             // ── 8-bit ALU immediate forms ──
-            AddRoot(0xC6, "ADD A,n", () => { _regs.State.A = AluAdd8(_regs.State.A, (byte)_regs.fetched!.OperandData, 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xCE, "ADC A,n", () => { _regs.State.A = AluAdd8(_regs.State.A, (byte)_regs.fetched!.OperandData, (_regs.State.F & Z80Flags.C) != 0 ? 1 : 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xD6, "SUB n",   () => { _regs.State.A = AluSub8(_regs.State.A, (byte)_regs.fetched!.OperandData, 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xDE, "SBC A,n", () => { _regs.State.A = AluSub8(_regs.State.A, (byte)_regs.fetched!.OperandData, (_regs.State.F & Z80Flags.C) != 0 ? 1 : 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xE6, "AND n",   () => { _regs.State.A = AluAnd(_regs.State.A, (byte)_regs.fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xEE, "XOR n",   () => { _regs.State.A = AluXor(_regs.State.A, (byte)_regs.fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xF6, "OR n",    () => { _regs.State.A = AluOr(_regs.State.A,  (byte)_regs.fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xFE, "CP n",    () => OpCp((byte)_regs.fetched!.OperandData), cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xC6, "ADD A,n", () => { _regs.State.A = AluAdd8(_regs.State.A, (byte)_regs.Fetched!.OperandData, 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xCE, "ADC A,n", () => { _regs.State.A = AluAdd8(_regs.State.A, (byte)_regs.Fetched!.OperandData, (_regs.State.F & Z80Flags.C) != 0 ? 1 : 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xD6, "SUB n",   () => { _regs.State.A = AluSub8(_regs.State.A, (byte)_regs.Fetched!.OperandData, 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xDE, "SBC A,n", () => { _regs.State.A = AluSub8(_regs.State.A, (byte)_regs.Fetched!.OperandData, (_regs.State.F & Z80Flags.C) != 0 ? 1 : 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xE6, "AND n",   () => { _regs.State.A = AluAnd(_regs.State.A, (byte)_regs.Fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xEE, "XOR n",   () => { _regs.State.A = AluXor(_regs.State.A, (byte)_regs.Fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xF6, "OR n",    () => { _regs.State.A = AluOr(_regs.State.A,  (byte)_regs.Fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xFE, "CP n",    () => OpCp((byte)_regs.Fetched!.OperandData), cycles: 7, operand: Z80OperandKind.Immediate8);
 
             // ── INC r / DEC r ──
             byte[] incOpcodes = { 0x04, 0x0C, 0x14, 0x1C, 0x24, 0x2C, 0x34, 0x3C };
@@ -85,11 +90,21 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Register a single ALU-op family across all 8 source-register slots
-        /// (B, C, D, E, H, L, (HL), A). Cycle cost: 4 for register sources,
-        /// 7 for (HL) due to the memory read.
+        /// Registers one ALU operation for all 8 source slots (B, C, D, E, H, L, (HL), A).
         /// </summary>
-        private void RegisterAlu8Register(byte baseOpcode, System.Action<byte> op, string mnemonic)
+        /// <remarks>
+        /// Cycle cost: 4 for register sources, 7 for (HL) because of the memory read.
+        /// </remarks>
+        /// <param name="baseOpcode">
+        /// The opcode with B as the source.
+        /// </param>
+        /// <param name="op">
+        /// The operation on A and the source.
+        /// </param>
+        /// <param name="mnemonic">
+        /// Its name in the assembler text.
+        /// </param>
+        private void RegisterAlu8Register(byte baseOpcode, ByteAluOp op, string mnemonic)
         {
             string[] names = { "B", "C", "D", "E", "H", "L", "(HL)", "A" };
             for (int r = 0; r < 8; r++)
@@ -101,7 +116,15 @@ namespace RetroCore.CPU.Z80
             }
         }
 
-        /// <summary>Read the source operand for a register-form ALU instruction. Slot 6 is memory via HL.</summary>
+        /// <summary>
+        /// Read the source operand for a register-form ALU instruction. Slot 6 is memory via HL.
+        /// </summary>
+        /// <param name="index">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 6 is (HL), 7 is A.
+        /// </param>
+        /// <returns>
+        /// The value of the operand.
+        /// </returns>
         private byte ReadAluOperand(int index) => index == 6 ? _bus.ReadMemory(HL) : ReadGpr(index);
 
         private void OpAdd(byte src) { _regs.State.A = AluAdd8(_regs.State.A, src, 0); }
@@ -116,12 +139,17 @@ namespace RetroCore.CPU.Z80
         {
             // Only the flags are kept. Bits 5 and 3 come from the operand, not from the result as in SUB
             // ("The Undocumented Z80 Documented", section 8).
-            const Z80Flags copied = Z80Flags.U | Z80Flags.X;
+            const Z80Flags CopiedFlags = Z80Flags.U | Z80Flags.X;
             AluSub8(_regs.State.A, src, 0);
-            _regs.State.F = (_regs.State.F & ~copied) | ((Z80Flags)src & copied);
+            _regs.State.F = (_regs.State.F & ~CopiedFlags) | ((Z80Flags)src & CopiedFlags);
         }
 
-        /// <summary>INC handler dispatched by register index (0..5/7 are direct, 6 = (HL) memory).</summary>
+        /// <summary>
+        /// Runs INC on a register or on (HL).
+        /// </summary>
+        /// <param name="index">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 6 is (HL), 7 is A.
+        /// </param>
         private void DoInc8(int index)
         {
             if (index == 6)
@@ -137,7 +165,12 @@ namespace RetroCore.CPU.Z80
             }
         }
 
-        /// <summary>DEC handler dispatched by register index.</summary>
+        /// <summary>
+        /// Runs DEC on a register or on (HL).
+        /// </summary>
+        /// <param name="index">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 6 is (HL), 7 is A.
+        /// </param>
         private void DoDec8(int index)
         {
             if (index == 6)
@@ -193,7 +226,18 @@ namespace RetroCore.CPU.Z80
             ApplyRotateAFlags(a, newCarry);
         }
 
-        /// <summary>Flag update for RLCA / RRCA / RLA / RRA — preserves S/Z/P, clears N + H, sets C to the rotated-out bit, sets X/U from the result.</summary>
+        /// <summary>
+        /// Sets the flags of RLCA, RRCA, RLA and RRA.
+        /// </summary>
+        /// <remarks>
+        /// Preserves S, Z and P, clears N and H, sets C to the rotated-out bit, and sets X and U from the result.
+        /// </remarks>
+        /// <param name="result">
+        /// The new accumulator.
+        /// </param>
+        /// <param name="carry">
+        /// The rotated-out bit, 0 or 1.
+        /// </param>
         private void ApplyRotateAFlags(byte result, byte carry)
         {
             Z80Flags f = _regs.State.F & (Z80Flags.S | Z80Flags.Z | Z80Flags.P);
@@ -223,7 +267,7 @@ namespace RetroCore.CPU.Z80
                 ? (((a & 0x0F) - (add & 0x0F)) & 0x10) != 0
                 : (((a & 0x0F) + (add & 0x0F)) & 0x10) != 0;
             _regs.State.A = r;
-            SetFlags_SZ53P(r);
+            SetLogicFlags(r);
             if (nf) _regs.State.F |= Z80Flags.N;
             if (newH) _regs.State.F |= Z80Flags.H;
             if (newC) _regs.State.F |= Z80Flags.C;

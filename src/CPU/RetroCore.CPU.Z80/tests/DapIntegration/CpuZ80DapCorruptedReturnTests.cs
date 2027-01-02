@@ -15,38 +15,17 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
-    /// Z80 self-modifying-return: SUB overwrites its own pushed return PC
-    /// before RETting. Pure-tracker contract (ADR 0003) — tracker survives;
-    /// the divergence test pins the gap explicitly. Mirrors Cpu8080's
-    /// CorruptedReturn fixture.
+    /// Z80 self-modifying-return: SUB overwrites its own pushed return PC before RETting.
     /// </summary>
+    /// <remarks>
+    /// Pure-tracker contract (ADR 0003) — tracker survives; the divergence test pins the gap explicitly. Mirrors
+    /// Cpu8080's CorruptedReturn fixture.
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapCorruptedReturnTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010
-        //   $0006  76              HALT                   ; original landing (NEVER reached)
-        //   $0007  3E EE           LD   A, $EE            ; REDIRECT sentinel
-        //   $0009  76              HALT
-        //   $0010  3E 07           LD   A, $07
-        //   $0012  32 FD FF        LD   ($FFFD), A        ; corrupt pushed PCL ($06 -> $07)
-        //   $0015  C9              RET                    ; goes to $0007
-        private static byte[] CorruptedReturnProgram()
-        {
-            byte[] p = new byte[0x16];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x07] = 0x3E; p[0x08] = 0xEE;
-            p[0x09] = 0x76;
-            p[0x10] = 0x3E; p[0x11] = 0x07;
-            p[0x12] = 0x32; p[0x13] = 0xFD; p[0x14] = 0xFF;
-            p[0x15] = 0xC9;
-            return p;
-        }
 
         [Test]
         public void CorruptedReturnAddress_TrackerHandlesDivergenceCleanly()
@@ -73,7 +52,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             for (int i = 0; i < 50; i++)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
 
             Assert.That(machine.Z80.Registers.A, Is.EqualTo((byte)0xEE));
@@ -140,6 +119,28 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
 
             string outPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "DapTestReport.md");
             DapTestReporter.WriteReport(Fixture, outPath);
+        }
+
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010
+        //   $0006  76              HALT                   ; original landing (NEVER reached)
+        //   $0007  3E EE           LD   A, $EE            ; REDIRECT sentinel
+        //   $0009  76              HALT
+        //   $0010  3E 07           LD   A, $07
+        //   $0012  32 FD FF        LD   ($FFFD), A        ; corrupt pushed PCL ($06 -> $07)
+        //   $0015  C9              RET                    ; goes to $0007
+        private static byte[] CorruptedReturnProgram()
+        {
+            byte[] p = new byte[0x16];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x07] = 0x3E; p[0x08] = 0xEE;
+            p[0x09] = 0x76;
+            p[0x10] = 0x3E; p[0x11] = 0x07;
+            p[0x12] = 0x32; p[0x13] = 0xFD; p[0x14] = 0xFF;
+            p[0x15] = 0xC9;
+            return p;
         }
     }
 }

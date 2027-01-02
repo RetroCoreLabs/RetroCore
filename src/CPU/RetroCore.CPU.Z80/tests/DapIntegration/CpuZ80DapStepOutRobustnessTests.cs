@@ -21,38 +21,16 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
     /// Z80 stepOut robustness — mirrors <c>Cpu8080DapStepOutRobustnessTests</c>.
-    /// (a) NMI fires while a one-shot stepOut BP is armed; (b) self-modifying
-    /// subroutine rewrites its own return PC. NMI plays the role of the 8080
-    /// TRAP — non-maskable, always-serviced, vector $0066.
     /// </summary>
+    /// <remarks>
+    /// (a) NMI fires while a one-shot stepOut BP is armed; (b) self-modifying subroutine rewrites its own return PC.
+    /// NMI plays the role of the 8080 TRAP — non-maskable, always-serviced, vector $0066.
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapStepOutRobustnessTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // Program for NMI-during-stepOut:
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010 (SUB)
-        //   $0006  76              HALT                  ; stepOut target (= return PC)
-        //   $0010  00              NOP
-        //   $0011  00              NOP                   ; pause here, then stepOut
-        //   $0012  00              NOP
-        //   $0013  C9              RET                   ; returns to $0006
-        //   $0066  ED 45           RETN                  ; NMI handler
-        private static byte[] NmiDuringStepOutProgram()
-        {
-            byte[] p = new byte[0x68];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x10] = 0x00;
-            p[0x11] = 0x00;
-            p[0x12] = 0x00;
-            p[0x13] = 0xC9;
-            p[0x66] = 0xED; p[0x67] = 0x45;
-            return p;
-        }
 
         [Test]
         public void StepOut_WithNmiInFlight_StillBreaksAtTarget()
@@ -116,7 +94,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                     break;
                 }
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
 
             Assert.That(broke, Is.True,
@@ -135,31 +113,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
-        }
-
-        // stepOut + self-modifying-return:
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010 (SUB)
-        //   $0006  76              HALT                  ; original return target
-        //   $0007  3E DD           LD   A, $DD           ; REDIRECT
-        //   $0009  76              HALT
-        //   $0010  00              NOP                   ; pause point
-        //   $0011  3E 07           LD   A, $07           ; load redirect PCL
-        //   $0013  32 FD FF        LD   ($FFFD), A       ; corrupt pushed PCL
-        //   $0016  C9              RET                   ; goes to $0007
-        private static byte[] SelfModifyingStepOutProgram()
-        {
-            byte[] p = new byte[0x18];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x07] = 0x3E; p[0x08] = 0xDD;
-            p[0x09] = 0x76;
-            p[0x10] = 0x00;
-            p[0x11] = 0x3E; p[0x12] = 0x07;
-            p[0x13] = 0x32; p[0x14] = 0xFD; p[0x15] = 0xFF;
-            p[0x16] = 0xC9;
-            return p;
         }
 
         [Test]
@@ -227,7 +180,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                     break;
                 }
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
 
             Assert.That(brokeAtStepOutTarget, Is.False,
@@ -249,6 +202,54 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // Program for NMI-during-stepOut:
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010 (SUB)
+        //   $0006  76              HALT                  ; stepOut target (= return PC)
+        //   $0010  00              NOP
+        //   $0011  00              NOP                   ; pause here, then stepOut
+        //   $0012  00              NOP
+        //   $0013  C9              RET                   ; returns to $0006
+        //   $0066  ED 45           RETN                  ; NMI handler
+        private static byte[] NmiDuringStepOutProgram()
+        {
+            byte[] p = new byte[0x68];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x10] = 0x00;
+            p[0x11] = 0x00;
+            p[0x12] = 0x00;
+            p[0x13] = 0xC9;
+            p[0x66] = 0xED; p[0x67] = 0x45;
+            return p;
+        }
+
+        // stepOut + self-modifying-return:
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010 (SUB)
+        //   $0006  76              HALT                  ; original return target
+        //   $0007  3E DD           LD   A, $DD           ; REDIRECT
+        //   $0009  76              HALT
+        //   $0010  00              NOP                   ; pause point
+        //   $0011  3E 07           LD   A, $07           ; load redirect PCL
+        //   $0013  32 FD FF        LD   ($FFFD), A       ; corrupt pushed PCL
+        //   $0016  C9              RET                   ; goes to $0007
+        private static byte[] SelfModifyingStepOutProgram()
+        {
+            byte[] p = new byte[0x18];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x07] = 0x3E; p[0x08] = 0xDD;
+            p[0x09] = 0x76;
+            p[0x10] = 0x00;
+            p[0x11] = 0x3E; p[0x12] = 0x07;
+            p[0x13] = 0x32; p[0x14] = 0xFD; p[0x15] = 0xFF;
+            p[0x16] = 0xC9;
+            return p;
         }
     }
 }

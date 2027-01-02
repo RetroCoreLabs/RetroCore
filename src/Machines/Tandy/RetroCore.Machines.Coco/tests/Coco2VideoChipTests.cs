@@ -77,6 +77,9 @@ namespace RetroCore.Machines.Coco.Tests
         /// <summary>
         /// Code 01 with every setting of bits 3 to 6 of $FF22 (figure 20 of the data sheet).
         /// </summary>
+        /// <param name="setting">
+        /// Bits 3 to 6 of $FF22, moved down to bits 0 to 3: CSS, GM0, GM1 and GM2.
+        /// </param>
         [Test]
         public void Coco2_PortBPicksLettersInverseColourAndBorder([Range(0, 15)] int setting)
         {
@@ -97,6 +100,12 @@ namespace RetroCore.Machines.Coco.Tests
         /// <summary>
         /// The first CoCo 2s and the CoCo 1 have the MC6847: bits 4 to 6 change no letter.
         /// </summary>
+        /// <param name="model">
+        /// The model, <c>coco1</c> or <c>coco2</c>.
+        /// </param>
+        /// <param name="gm">
+        /// GM0 to GM2, bits 4 to 6 of $FF22.
+        /// </param>
         [Test]
         public void Mc6847_HasNoSmallLetters([Values("coco1", "coco2")] string model, [Range(0, 7)] int gm)
         {
@@ -114,6 +123,9 @@ namespace RetroCore.Machines.Coco.Tests
         /// <summary>
         /// Bit 7 of $FF22 is the A/G pin and bit 4 is GM0: with E0 the screen is a four-colour one (PMODE 3).
         /// </summary>
+        /// <param name="model">
+        /// The model, <c>coco1</c> or <c>coco2</c>.
+        /// </param>
         [Test]
         public void PortB_GraphicsModeReachesTheChip([Values("coco1", "coco2")] string model)
         {

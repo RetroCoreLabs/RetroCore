@@ -194,6 +194,9 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <summary>
         /// Construct from a config-id string (<c>48k</c>, <c>+</c>, <c>128k</c>, …). See <see cref="ZXSpectrumConfig.ValidConfigIds"/>.
         /// </summary>
+        /// <param name="configId">
+        /// The config id of the model.
+        /// </param>
         public ZXSpectrumMachine(string configId)
             : this(ZXSpectrumConfig.ForVariant(ZXSpectrumConfig.ParseConfigId(configId)))
         {
@@ -202,6 +205,9 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <summary>
         /// Construct a specific hardware variant.
         /// </summary>
+        /// <param name="variant">
+        /// The model to build.
+        /// </param>
         public ZXSpectrumMachine(ZXSpectrumVariant variant)
             : this(ZXSpectrumConfig.ForVariant(variant))
         {
@@ -791,12 +797,18 @@ namespace RetroCore.Machines.ZXSpectrum
         }
 
         /// <summary>
-        /// Apply command-line arguments. Recognised:
+        /// Apply command-line arguments.
+        /// </summary>
+        /// <remarks>
+        /// Recognised:
         ///  - <c>--joystick=kempston|sinclair|cursor</c> — the joystick interface plugged in
         ///    (default Kempston, or the built-in sockets on a +2).
         ///  - <c>--load=PATH</c> — open a saved game (.sna, .z80, .szx) or put a tape in (.tap, .tzx, .pzx, .csw).
         ///    A file that cannot be used is left out, and the log says why.
-        /// </summary>
+        /// </remarks>
+        /// <param name="args">
+        /// The arguments; others than these are passed over.
+        /// </param>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;

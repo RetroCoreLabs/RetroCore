@@ -246,10 +246,12 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Table 2-11: a read or write of register 1 clears CA1, and CA2 unless CA2 is an
-        /// independent input; a read or write of register 0 does the same for CB1 and CB2. Register
-        /// 15 clears nothing, and nor does any other register. All 64 pairs of modes with every
-        /// register, both ways.
+        /// independent input; a read or write of register 0 does the same for CB1 and CB2.
         /// </summary>
+        /// <remarks>
+        /// Register 15 clears nothing, and nor does any other register. All 64 pairs of modes with
+        /// every register, both ways.
+        /// </remarks>
         /// <param name="isWrite">
         /// True for a write, false for a read.
         /// </param>
@@ -309,6 +311,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// A flag of an independent input is cleared by writing a one to its bit in the Interrupt
         /// Flag Register, and only by that (table 2-11, footnote).
         /// </summary>
+        /// <param name="isPortB">
+        /// True for port B, CB1 and CB2; false for port A, CA1 and CA2.
+        /// </param>
+        /// <param name="mode">
+        /// The mode of CA2 or CB2: 1 = independent input on the falling edge, 3 = on the rising edge.
+        /// </param>
         [Test]
         public void IndependentInput_FlagStaysThroughPortAccess_UntilAOneIsWrittenToTheFlagRegister(
             [Values] bool isPortB, [Values(1, 3)] int mode)
@@ -335,6 +343,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// by one that is not enabled, and is released by the port access that clears the flag.
         /// Bit 7 of the flag register shows the same.
         /// </summary>
+        /// <param name="lineNumber">
+        /// Which of the four control lines gets the edge.
+        /// </param>
+        /// <param name="isEnabled">
+        /// True when the interrupt of that line is enabled; false when all the others are.
+        /// </param>
+        /// <param name="isReleasedByWrite">
+        /// True when a write of the port clears the flag, false when a read does.
+        /// </param>
         [Test]
         public void InterruptLine_FollowsTheFlagOfAnEnabledLine(
             [Values(0, 1, 2, 3)] int lineNumber, [Values] bool isEnabled, [Values] bool isReleasedByWrite)
@@ -369,10 +386,22 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// What one access does to CA2 in each of the eight modes. Handshake mode: CA2 goes low on a
-        /// read or write of register 1 and stays low. Pulse mode: it goes low and comes back by
-        /// itself. The other six modes, and register 15 in every mode ("no effect on handshake"),
-        /// leave the line alone. Port B's register never moves CA2.
+        /// read or write of register 1 and stays low.
         /// </summary>
+        /// <remarks>
+        /// Pulse mode: it goes low and comes back by itself. The other six modes, and register 15
+        /// in every mode ("no effect on handshake"), leave the line alone. Port B's register never
+        /// moves CA2.
+        /// </remarks>
+        /// <param name="mode">
+        /// The mode of the line, the three mode bits of the Peripheral Control Register.
+        /// </param>
+        /// <param name="isWrite">
+        /// True for a write, false for a read.
+        /// </param>
+        /// <param name="register">
+        /// The register the access goes to: 0, 1 or 15.
+        /// </param>
         [Test]
         public void Ca2_EachMode_EachAccess([Range(0, 7)] int mode, [Values] bool isWrite, [Values(0u, 1u, 15u)] uint register)
         {
@@ -400,6 +429,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// The same for CB2. Port B has the handshake for writes only (data sheet section 2.2), so a
         /// read of register 0 does not move the line.
         /// </summary>
+        /// <param name="mode">
+        /// The mode of the line, the three mode bits of the Peripheral Control Register.
+        /// </param>
+        /// <param name="isWrite">
+        /// True for a write, false for a read.
+        /// </param>
+        /// <param name="register">
+        /// The register the access goes to: 0, 1 or 15.
+        /// </param>
         [Test]
         public void Cb2_EachMode_EachAccess([Range(0, 7)] int mode, [Values] bool isWrite, [Values(0u, 1u, 15u)] uint register)
         {
@@ -440,6 +478,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// B), the edge the PCR selects. The other edge, and the control lines of the other port, do
         /// not end it, nor does a second access.
         /// </summary>
+        /// <param name="isPortB">
+        /// True for port B, CB1 and CB2; false for port A, CA1 and CA2.
+        /// </param>
+        /// <param name="isRising">
+        /// True when the rising edge is the active one.
+        /// </param>
         [Test]
         public void HandshakeOutput_ReturnsHighOnTheActiveEdgeOfTheOwnLine([Values] bool isPortB, [Values] bool isRising)
         {
@@ -480,6 +524,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Port A has the handshake for reads as well: "data taken" (section 2.3).
         /// </summary>
+        /// <param name="isRising">
+        /// True when the rising edge is the active one.
+        /// </param>
         [Test]
         public void HandshakeOutput_PortARead_IsLowUntilTheNextActiveEdge([Values] bool isRising)
         {
@@ -499,6 +546,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// In every mode but handshake the edges of CA1 and CB1 do not move CA2 and CB2.
         /// </summary>
+        /// <param name="isPortB">
+        /// True for port B, CB1 and CB2; false for port A, CA1 and CA2.
+        /// </param>
+        /// <param name="mode">
+        /// The mode of the line, the three mode bits of the Peripheral Control Register.
+        /// </param>
+        /// <param name="isRising">
+        /// True when the rising edge is the active one.
+        /// </param>
         [Test]
         public void EdgesOfTheFirstLine_DoNotMoveTheSecond_OutsideHandshakeMode(
             [Values] bool isPortB, [Values(0, 1, 2, 3, 5, 6, 7)] int mode, [Values] bool isRising)
@@ -522,6 +578,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Low output and high output hold the line at that level from the write of the PCR on.
         /// Every mode before it, then low, high, low.
         /// </summary>
+        /// <param name="isPortB">
+        /// True for port B, CB1 and CB2; false for port A, CA1 and CA2.
+        /// </param>
+        /// <param name="modeBefore">
+        /// The mode of the line before it is made an output.
+        /// </param>
         [Test]
         public void LowAndHighOutput_SetTheLevelWithThePcrWrite([Values] bool isPortB, [Range(0, 7)] int modeBefore)
         {
@@ -568,17 +630,26 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Port A with latching on (ACR bit 0): the pins, outputs too, read as they were at the active
-        /// edge of CA1 that set the flag, whatever they do afterwards. Another edge takes nothing
-        /// while the flag is set (MOS MCS6522 data sheet, p.4); after it was cleared the next active
-        /// edge does. W65C22 data sheet section 2.1 and table 2-3. Register 15 clears no flag.
+        /// edge of CA1 that set the flag, whatever they do afterwards.
         /// </summary>
+        /// <remarks>
+        /// Another edge takes nothing while the flag is set (MOS MCS6522 data sheet, p.4); after it
+        /// was cleared the next active edge does. W65C22 data sheet section 2.1 and table 2-3.
+        /// Register 15 clears no flag.
+        /// </remarks>
+        /// <param name="direction">
+        /// The direction register of the port: 1 = output.
+        /// </param>
+        /// <param name="isRising">
+        /// True when the rising edge is the active one.
+        /// </param>
         [Test]
         public void PortALatch_HoldsThePinsOfTheLastActiveEdge(
             [Values((byte)0x00, (byte)0x0F, (byte)0xF0, (byte)0x5A)] byte direction, [Values] bool isRising)
         {
-            const byte output = 0x33;
+            const byte Output = 0x33;
             _via.WriteByte(0x3, direction);
-            _via.WriteByte(RegANoHandshake, output);
+            _via.WriteByte(RegANoHandshake, Output);
             _via.WriteByte(RegPcr, Pcr(0, isRising, 0, false));
             _via.WriteByte(RegAcr, 0x01);
             _via.SetCa1(!isRising);
@@ -586,23 +657,23 @@ namespace RetroCore.Chips.MOS.Tests
             _via.SetPortAInput(0xC6);
             _via.SetCa1(isRising);
             _via.SetPortAInput(0x39);
-            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, output, 0xC6)), "after the active edge");
+            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, Output, 0xC6)), "after the active edge");
 
             _via.SetCa1(!isRising);
-            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, output, 0xC6)), "the other edge takes nothing");
+            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, Output, 0xC6)), "the other edge takes nothing");
 
             _via.SetCa1(isRising);
-            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, output, 0xC6)), "a second active edge, the flag is still set");
+            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, Output, 0xC6)), "a second active edge, the flag is still set");
             _via.SetCa1(!isRising);
             _via.WriteByte(RegIfr, FlagCa1);
 
             _via.SetCa1(isRising);
             _via.SetPortAInput(0xFF);
-            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, output, 0x39)), "the next active edge");
-            Assert.That(_via.ReadByte(RegA), Is.EqualTo(PinsA(direction, output, 0x39)), "register 1 gives the same byte");
+            Assert.That(_via.ReadByte(RegANoHandshake), Is.EqualTo(PinsA(direction, Output, 0x39)), "the next active edge");
+            Assert.That(_via.ReadByte(RegA), Is.EqualTo(PinsA(direction, Output, 0x39)), "register 1 gives the same byte");
 
             _via.WriteByte(RegAcr, 0x00);
-            Assert.That(_via.ReadByte(RegA), Is.EqualTo(PinsA(direction, output, 0xFF)), "latching off: the pins of now");
+            Assert.That(_via.ReadByte(RegA), Is.EqualTo(PinsA(direction, Output, 0xFF)), "latching off: the pins of now");
         }
 
         /// <summary>
@@ -610,13 +681,19 @@ namespace RetroCore.Chips.MOS.Tests
         /// CB1, output bits from the output register. Once read, the port shows the pins of now
         /// until the next active edge (data sheet section 2.1, and table 2-2).
         /// </summary>
+        /// <param name="direction">
+        /// The direction register of the port: 1 = output.
+        /// </param>
+        /// <param name="isRising">
+        /// True when the rising edge is the active one.
+        /// </param>
         [Test]
         public void PortBLatch_HoldsThePinsOfTheLastActiveEdge_UntilItIsRead(
             [Values((byte)0x00, (byte)0x0F, (byte)0xF0, (byte)0x5A, (byte)0xFF)] byte direction, [Values] bool isRising)
         {
-            const byte output = 0x33;
+            const byte Output = 0x33;
             _via.WriteByte(0x2, direction);
-            _via.WriteByte(RegB, output);
+            _via.WriteByte(RegB, Output);
             _via.WriteByte(RegPcr, Pcr(0, false, 0, isRising));
             _via.WriteByte(RegAcr, 0x02);
             _via.SetCb1(!isRising);
@@ -625,14 +702,14 @@ namespace RetroCore.Chips.MOS.Tests
             _via.SetCb1(isRising);
             _via.SetPortBInput(0x39);
             _via.SetCb1(!isRising);
-            Assert.That(_via.ReadByte(RegB), Is.EqualTo(Mix(direction, output, 0xC6)), "after the active edge");
+            Assert.That(_via.ReadByte(RegB), Is.EqualTo(Mix(direction, Output, 0xC6)), "after the active edge");
 
             _via.SetPortBInput(0x81);
-            Assert.That(_via.ReadByte(RegB), Is.EqualTo(Mix(direction, output, 0x81)), "read once: the pins of now");
+            Assert.That(_via.ReadByte(RegB), Is.EqualTo(Mix(direction, Output, 0x81)), "read once: the pins of now");
 
             _via.SetCb1(isRising);
             _via.SetPortBInput(0x7E);
-            Assert.That(_via.ReadByte(RegB), Is.EqualTo(Mix(direction, output, 0x81)), "the next active edge");
+            Assert.That(_via.ReadByte(RegB), Is.EqualTo(Mix(direction, Output, 0x81)), "the next active edge");
         }
 
         /// <summary>

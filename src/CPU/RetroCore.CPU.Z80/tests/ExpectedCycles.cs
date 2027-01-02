@@ -55,6 +55,12 @@ namespace RetroCore.CPU.Z80.Tests
         /// <summary>
         /// An opcode fetch: two T-states with the address, two with I and R, then R counts up.
         /// </summary>
+        /// <param name="address">
+        /// Address of the byte.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles Fetch(int address)
         {
             Add(Z80BusCycle.OpcodeFetch, address, 2);
@@ -66,6 +72,12 @@ namespace RetroCore.CPU.Z80.Tests
         /// <summary>
         /// The cycle that accepts a maskable interrupt: four T-states with the address, two with I and R.
         /// </summary>
+        /// <param name="address">
+        /// The program counter.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles Acknowledge(int address)
         {
             Add(Z80BusCycle.InterruptAcknowledge, address, 4);
@@ -77,16 +89,37 @@ namespace RetroCore.CPU.Z80.Tests
         /// <summary>
         /// A memory read of three T-states.
         /// </summary>
+        /// <param name="address">
+        /// Address of the byte.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles Read(int address) => Add(Z80BusCycle.MemoryRead, address, 3);
 
         /// <summary>
         /// A memory write of three T-states.
         /// </summary>
+        /// <param name="address">
+        /// Address of the byte.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles Write(int address) => Add(Z80BusCycle.MemoryWrite, address, 3);
 
         /// <summary>
         /// T-states without a data move, each told by itself.
         /// </summary>
+        /// <param name="address">
+        /// The address that stands on the bus meanwhile.
+        /// </param>
+        /// <param name="tStates">
+        /// How many.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles Idle(int address, int tStates)
         {
             for (int n = 0; n < tStates; n++) Add(Z80BusCycle.Internal, address, 1);
@@ -96,21 +129,42 @@ namespace RetroCore.CPU.Z80.Tests
         /// <summary>
         /// T-states without a data move with I and R on the bus.
         /// </summary>
+        /// <param name="tStates">
+        /// How many.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles IdleIr(int tStates) => Idle(Ir, tStates);
 
         /// <summary>
         /// A port read: T1, T2, TW and T3, each told by itself.
         /// </summary>
+        /// <param name="port">
+        /// The port address.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles PortIn(int port) => Port(Z80BusCycle.PortRead, port);
 
         /// <summary>
         /// A port write: T1, T2, TW and T3, each told by itself.
         /// </summary>
+        /// <param name="port">
+        /// The port address.
+        /// </param>
+        /// <returns>
+        /// This list.
+        /// </returns>
         public ExpectedCycles PortOut(int port) => Port(Z80BusCycle.PortWrite, port);
 
         /// <summary>
         /// Compares with what the clock wrote down: kind, address and start of every cycle, and their number.
         /// </summary>
+        /// <param name="clock">
+        /// The clock that wrote down the cycles.
+        /// </param>
         public void AssertSameAs(RecordingBusClock clock)
         {
             int shared = Math.Min(_count, clock.Count);

@@ -15,10 +15,10 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         private const uint RegisterMask = 0x0F;
 
         // Bits of register 11 (auxiliary control).
-        private const byte LatchPortA = (byte)ACRFlags.PA;
-        private const byte LatchPortB = (byte)ACRFlags.PB;
+        private const byte LatchPortA = (byte)ACRFlags.LatchPortA;
+        private const byte LatchPortB = (byte)ACRFlags.LatchPortB;
         private const int ShiftModeShift = 2;
-        private const byte Timer2CountsPulses = (byte)ACRFlags.T2_TimerControl;
+        private const byte Timer2CountsPulses = (byte)ACRFlags.Timer2CountsPulses;
         private const byte Timer1FreeRuns = 0x40;
         private const byte Timer1DrivesPin7 = 0x80;
 
@@ -117,7 +117,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                     ShowInterrupt();
                     break;
 
-                case Register.RA_ALT:
+                case Register.RANoHandshake:
                     OnPortARead?.Invoke(value);
                     break;
 
@@ -161,7 +161,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                     WritePortA(value);
                     break;
 
-                case Register.RA_ALT:
+                case Register.RANoHandshake:
                     SetOutputA(value);
                     break;
 
@@ -241,7 +241,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
             return register switch
             {
                 Register.RB => ReadPortB(),
-                Register.RA or Register.RA_ALT => _portA.Read(),
+                Register.RA or Register.RANoHandshake => _portA.Read(),
                 Register.DDRB => _portB.Direction,
                 Register.DDRA => _portA.Direction,
                 Register.T1CL => (byte)_timer1.Counter,
@@ -330,7 +330,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
             _portA.EnableLatch((value & LatchPortA) != 0, _interrupts.IsSet(IrqFlags.CA1));
             _portB.EnableLatch((value & LatchPortB) != 0, _interrupts.IsSet(IrqFlags.CB1));
             _timer1.SetMode((value & Timer1FreeRuns) != 0, (value & Timer1DrivesPin7) != 0);
-            SetShiftMode((value & (byte)ACRFlags.SRC_MASK) >> ShiftModeShift);
+            SetShiftMode((value & (byte)ACRFlags.ShiftModeMask) >> ShiftModeShift);
             _timer2.SetMode((value & Timer2CountsPulses) != 0, _shift.IsClockedByTimer2);
             SettleLines();
             ShowInterrupt();

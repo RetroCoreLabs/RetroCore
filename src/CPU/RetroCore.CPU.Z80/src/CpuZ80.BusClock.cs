@@ -94,12 +94,6 @@ namespace RetroCore.CPU.Z80
             UseDataBus();
         }
 
-        // Puts the clocked bus in front of the data bus while a clock is attached.
-        private void UseDataBus()
-        {
-            _inst.DataBus = _busClock == null ? _dataBus : new Z80ClockedBus(this, _dataBus);
-        }
-
         /// <summary>
         /// Tells the clock that a cycle, or a part of one, begins, and counts its T-states and the wait.
         /// </summary>
@@ -175,6 +169,12 @@ namespace RetroCore.CPU.Z80
         internal byte ReadProgramByte(uint address)
         {
             return _busClock == null ? Bus.ReadMemory(address) : ReadProgramByteClocked(address);
+        }
+
+        // Puts the clocked bus in front of the data bus while a clock is attached.
+        private void UseDataBus()
+        {
+            _inst.DataBus = _busClock == null ? _dataBus : new Z80ClockedBus(this, _dataBus);
         }
 
         // A memory read cycle for a byte of the instruction that is not an opcode.
@@ -259,7 +259,7 @@ namespace RetroCore.CPU.Z80
                 return EndClocked();
             }
 
-            _regs.fetchedInstructionRef = fetched;
+            _regs.FetchedInstruction = fetched;
             Z80Instruction inst = fetched.Instruction!;
 
             // The handlers write the length of a taken jump or a repeat here. With a clock it is not used: the cycles

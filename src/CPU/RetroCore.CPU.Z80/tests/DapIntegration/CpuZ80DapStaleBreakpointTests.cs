@@ -32,25 +32,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        // Happy-path program for the "consumed" scenario:
-        //   $0000  31 FF FF     LD   SP, $FFFF
-        //   $0003  CD 10 00     CALL $0010
-        //   $0006  00           NOP                ; returnPc landing — stepOut BP fires here
-        //   $0007  CD 10 00     CALL $0010         ; call SUB again — proves BP did NOT re-fire
-        //   $000A  76           HALT
-        //   $0010  00 C9        NOP RET            ; SUB body
-        private static byte[] ConsumedProgram()
-        {
-            byte[] p = new byte[0x12];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x00;
-            p[0x07] = 0xCD; p[0x08] = 0x10; p[0x09] = 0x00;
-            p[0x0A] = 0x76;
-            p[0x10] = 0x00; p[0x11] = 0xC9;
-            return p;
-        }
-
         [Test]
         public void StepOutBreakpoint_FiresOnceAndIsRemoved()
         {
@@ -107,7 +88,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                     break;
                 }
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
             Assert.That(firstBreakFired, Is.True, "First stepOut BP must have fired at $0006.");
             Assert.That(machine.Z80.Registers.PC, Is.EqualTo((uint)0x0006));
@@ -124,32 +105,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
-        }
-
-        // Stale (unreachable) program — same as the StepOutRobustness fixture's
-        // self-modifying-return scenario but focused on BP-table leakage.
-        //   $0000  31 FF FF     LD   SP, $FFFF
-        //   $0003  CD 10 00     CALL $0010
-        //   $0006  76           HALT                ; original — NEVER reached
-        //   $0007  3E DD        LD   A, $DD         ; REDIRECT
-        //   $0009  76           HALT
-        //   $0010  00           NOP                 ; pause point
-        //   $0011  3E 07        LD   A, $07
-        //   $0013  32 FD FF     LD   ($FFFD), A     ; corrupt pushed PCL
-        //   $0016  C9           RET                 ; goes to $0007 (REDIRECT)
-        private static byte[] StaleProgram()
-        {
-            byte[] p = new byte[0x18];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x07] = 0x3E; p[0x08] = 0xDD;
-            p[0x09] = 0x76;
-            p[0x10] = 0x00;
-            p[0x11] = 0x3E; p[0x12] = 0x07;
-            p[0x13] = 0x32; p[0x14] = 0xFD; p[0x15] = 0xFF;
-            p[0x16] = 0xC9;
-            return p;
         }
 
         [Test]
@@ -205,7 +160,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             while (safety-- > 0)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
 
             Assert.That(machine.Z80.Registers.A, Is.EqualTo((byte)0xDD),
@@ -227,6 +182,51 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // Happy-path program for the "consumed" scenario:
+        //   $0000  31 FF FF     LD   SP, $FFFF
+        //   $0003  CD 10 00     CALL $0010
+        //   $0006  00           NOP                ; returnPc landing — stepOut BP fires here
+        //   $0007  CD 10 00     CALL $0010         ; call SUB again — proves BP did NOT re-fire
+        //   $000A  76           HALT
+        //   $0010  00 C9        NOP RET            ; SUB body
+        private static byte[] ConsumedProgram()
+        {
+            byte[] p = new byte[0x12];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x00;
+            p[0x07] = 0xCD; p[0x08] = 0x10; p[0x09] = 0x00;
+            p[0x0A] = 0x76;
+            p[0x10] = 0x00; p[0x11] = 0xC9;
+            return p;
+        }
+
+        // Stale (unreachable) program — same as the StepOutRobustness fixture's
+        // self-modifying-return scenario but focused on BP-table leakage.
+        //   $0000  31 FF FF     LD   SP, $FFFF
+        //   $0003  CD 10 00     CALL $0010
+        //   $0006  76           HALT                ; original — NEVER reached
+        //   $0007  3E DD        LD   A, $DD         ; REDIRECT
+        //   $0009  76           HALT
+        //   $0010  00           NOP                 ; pause point
+        //   $0011  3E 07        LD   A, $07
+        //   $0013  32 FD FF     LD   ($FFFD), A     ; corrupt pushed PCL
+        //   $0016  C9           RET                 ; goes to $0007 (REDIRECT)
+        private static byte[] StaleProgram()
+        {
+            byte[] p = new byte[0x18];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x07] = 0x3E; p[0x08] = 0xDD;
+            p[0x09] = 0x76;
+            p[0x10] = 0x00;
+            p[0x11] = 0x3E; p[0x12] = 0x07;
+            p[0x13] = 0x32; p[0x14] = 0xFD; p[0x15] = 0xFF;
+            p[0x16] = 0xC9;
+            return p;
         }
     }
 }

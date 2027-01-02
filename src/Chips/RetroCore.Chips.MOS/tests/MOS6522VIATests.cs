@@ -16,7 +16,7 @@ namespace RetroCore.Chips.MOS.Tests
     ///
     /// Register offsets:
     ///   0=RB  1=RA  2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
-    ///   8=T2CL 9=T2CH A=SR  B=ACR  C=PCR  D=IFR  E=IER  F=RA_ALT
+    ///   8=T2CL 9=T2CH A=SR  B=ACR  C=PCR  D=IFR  E=IER  F=RANoHandshake
     /// </summary>
     [TestFixture]
     public class MOS6522VIATests
@@ -39,8 +39,8 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint IER = 0xE;
 
         // Common IER bit patterns (bit 7 set → "set the masked bits")
-        private const byte IER_SET = 0x80;
-        private const byte IER_CLR = 0x00;
+        private const byte SetEnables = 0x80;
+        private const byte ClearEnables = 0x00;
 
         private static MOS6522VIA NewChip()
         {
@@ -144,7 +144,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.OnInterruptChanged += asserted => { if (asserted) trueEdges++; };
 
             // Enable Timer 1 in IER (bit 7 set + Timer1 mask)
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             // ACR = 0 (one-shot, no PB7 output)
             via.WriteByte(ACR, 0x00);
             // Load latch low + start with high write: count = 0x0002
@@ -166,7 +166,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer1_OneShot_ReportsOneTimeOut()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.WriteByte(ACR, 0x00); // One-shot
             via.WriteByte(T1CL, 0x01);
             via.WriteByte(T1CH, 0x00);
@@ -189,7 +189,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer1_FreeRun_RepeatedlySetsIfr()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             // ACR bit 6 = free-run
             via.WriteByte(ACR, 0x40);
             via.WriteByte(T1CL, 0x01);
@@ -251,7 +251,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer1_Ifr_ClearedByReadingT1CL()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T1CL, 0x01);
             via.WriteByte(T1CH, 0x00);
@@ -273,7 +273,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer1_Ifr_ClearedByWritingT1CH()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T1CL, 0x01);
             via.WriteByte(T1CH, 0x00);
@@ -293,7 +293,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer1_WritingT1LH_DoesNotStartTimer()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.WriteByte(ACR, 0x00);
 
             // Load latches but do NOT write T1C-H
@@ -310,7 +310,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer1_WritingT1CH_LoadsAndStartsTimer()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T1CL, 0x02);
             via.WriteByte(T1CH, 0x00); // Loads counter from latches, starts timer
@@ -332,7 +332,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer2_OneShot_UnderflowSetsIfr()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00); // T2 timed mode
             via.WriteByte(T2CL, 0x01);
             via.WriteByte(T2CH, 0x00);
@@ -349,7 +349,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer2_Ifr_ClearedByReadingT2CL()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x01);
             via.WriteByte(T2CH, 0x00);
@@ -368,7 +368,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer2_Ifr_ClearedByWritingT2CH()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x01);
             via.WriteByte(T2CH, 0x00);
@@ -388,7 +388,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer2_PulseCounting_IgnoresTick_DecrementsOnPb6Edge()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             // ACR bit 5 = pulse counting
             via.WriteByte(ACR, 0x20);
             via.WriteByte(T2CL, 0x02);
@@ -413,7 +413,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Timer2_ReportsOneTimeOut()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x01);
             via.WriteByte(T2CH, 0x00);
@@ -438,7 +438,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Ier_WriteWithBit7Set_SetsMaskedBits()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1 | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1 | (byte)IrqFlags.Timer2));
 
             byte ier = via.ReadByte(IER);
             // Bit 7 always reads as 1
@@ -451,9 +451,9 @@ namespace RetroCore.Chips.MOS.Tests
         public void Ier_WriteWithBit7Clear_ClearsMaskedBits()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1 | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1 | (byte)IrqFlags.Timer2));
             // Now clear Timer1 only
-            via.WriteByte(IER, (byte)(IER_CLR | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(ClearEnables | (byte)IrqFlags.Timer1));
 
             byte ier = via.ReadByte(IER);
             Assert.That((ier & (byte)IrqFlags.Timer1), Is.EqualTo(0), "Timer1 IER bit must be cleared");
@@ -479,7 +479,7 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That((ifr1 & 0x80), Is.EqualTo(0), "Bit 7 must be 0 when IFR bit is not enabled in IER");
 
             // Now enable Timer1
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             byte ifr2 = via.ReadByte(IFR);
             Assert.That((ifr2 & 0x80), Is.EqualTo(0x80), "Bit 7 must be 1 when an enabled IFR bit is set");
         }
@@ -509,7 +509,7 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(trueEdges, Is.EqualTo(0), "Disabled IFR bit must not raise IRQ");
 
             // Enable Timer1 in IER → IRQ should now assert (CheckIrq runs on IER write)
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             Assert.That(trueEdges, Is.EqualTo(1), "Enabling already-set IFR bit must raise IRQ once");
         }
 
@@ -520,7 +520,7 @@ namespace RetroCore.Chips.MOS.Tests
             int falseEdges = 0;
             via.OnInterruptChanged += asserted => { if (!asserted) falseEdges++; };
 
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.TriggerIrq(IrqFlags.Timer1); // assert
 
             // Clear IFR.Timer1
@@ -598,7 +598,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Sr_Disabled_WriteHasNoEffect()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
             via.WriteByte(ACR, 0x00); // SRC = 000 = disabled
 
             int outCount = 0;
@@ -618,7 +618,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Sr_ShiftOutPhi2_ClocksEightBits_AndSetsIfrSr()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
             // ACR SRC = 110 (Shift out under PHI2): 0b110 << 2 = 0x18
             via.WriteByte(ACR, 0x18);
 
@@ -636,7 +636,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Sr_ShiftIn_ByteFromOutside_FiresIfr()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
             // ACR SRC = 011 (Shift in external clock): 0b011 << 2 = 0x0C
             via.WriteByte(ACR, 0x0C);
 
@@ -673,7 +673,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(DDRB, 0xFF);
             via.WriteByte(RA, 0xAA);
             via.WriteByte(RB, 0x55);
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.TriggerIrq(IrqFlags.Timer1);
             via.WriteByte(ACR, 0x40);
             via.WriteByte(T1CL, 0x10);
@@ -685,10 +685,10 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(via.ReadByte(DDRB), Is.EqualTo((byte)0x00));
             // IFR mask bits all zero (only bit 7 may be set if any enabled flag — but IER cleared too)
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & (byte)IrqFlags.MASK_ALL), Is.EqualTo((byte)0));
+            Assert.That((byte)(ifr & (byte)IrqFlags.AllSources), Is.EqualTo((byte)0));
             // IER cleared (bit 7 still reads as 1, but mask bits = 0)
             byte ier = via.ReadByte(IER);
-            Assert.That((byte)(ier & (byte)IrqFlags.MASK_ALL), Is.EqualTo((byte)0));
+            Assert.That((byte)(ier & (byte)IrqFlags.AllSources), Is.EqualTo((byte)0));
 
             // Tick many times — timer must stay stopped
             for (int i = 0; i < 200; i++) via.Tick();
@@ -703,7 +703,7 @@ namespace RetroCore.Chips.MOS.Tests
             int falseEdges = 0;
             via.OnInterruptChanged += asserted => { if (!asserted) falseEdges++; };
 
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer1));
             via.TriggerIrq(IrqFlags.Timer1); // IRQ asserted
 
             via.Reset();

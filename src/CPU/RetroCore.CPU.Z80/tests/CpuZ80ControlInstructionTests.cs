@@ -16,7 +16,7 @@ namespace RetroCore.CPU.Z80.Tests
     /// which are the source of most cycle-accuracy bugs.
     /// </summary>
     [TestFixture]
-    public class CpuZ80InstructionTests_Control : CpuZ80TestFixture
+    public class CpuZ80ControlInstructionTests : CpuZ80TestFixture
     {
         // ─── JP cc,nn ──────────────────────────────────────────────────────
         // All JP cc,nn variants are 10 T-states whether taken or not.
@@ -24,18 +24,18 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void JP_NZ_nn_Taken_WhenZClear()
         {
-            cpu.Registers.F = Z80Flags.None;
+            Cpu.Registers.F = Z80Flags.None;
             int cycles = LoadAndExecute(0xC2, 0x34, 0x12);
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x1234));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x1234));
             Assert.That(cycles, Is.EqualTo(10));
         }
 
         [Test]
         public void JP_NZ_nn_NotTaken_WhenZSet()
         {
-            cpu.Registers.F = Z80Flags.Z;
+            Cpu.Registers.F = Z80Flags.Z;
             int cycles = LoadAndExecute(0xC2, 0x34, 0x12);
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0003), "PC advances past the 3-byte instruction.");
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0003), "PC advances past the 3-byte instruction.");
             Assert.That(cycles, Is.EqualTo(10));
         }
 
@@ -53,9 +53,9 @@ namespace RetroCore.CPU.Z80.Tests
         [TestCase((byte)0xFA, Z80Flags.S,   true,  TestName = "JP_M_Taken_WhenSSet")]
         public void JP_cc_BranchesPerFlag(byte opcode, Z80Flags flags, bool shouldTake)
         {
-            cpu.Registers.F = flags;
+            Cpu.Registers.F = flags;
             int cycles = LoadAndExecute(opcode, 0xAA, 0x55);
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)(shouldTake ? 0x55AA : 0x0003)));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)(shouldTake ? 0x55AA : 0x0003)));
             Assert.That(cycles, Is.EqualTo(10));
         }
 
@@ -65,31 +65,31 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void JR_NZ_e_Taken_ForwardBranch()
         {
-            cpu.Registers.F = Z80Flags.None;
+            Cpu.Registers.F = Z80Flags.None;
             // JR NZ,+5 → PC after = 0+2+5 = 7
             int cycles = LoadAndExecute(0x20, 0x05);
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0007));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0007));
             Assert.That(cycles, Is.EqualTo(12));
         }
 
         [Test]
         public void JR_NZ_e_NotTaken_WhenZSet()
         {
-            cpu.Registers.F = Z80Flags.Z;
+            Cpu.Registers.F = Z80Flags.Z;
             int cycles = LoadAndExecute(0x20, 0x05);
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0002));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0002));
             Assert.That(cycles, Is.EqualTo(7));
         }
 
         [Test]
         public void JR_Z_e_Taken_BackwardBranch()
         {
-            cpu.Registers.F = Z80Flags.Z;
-            cpu.Registers.PC = 0x0100;
-            bus.Memory[0x0100] = 0x28;          // JR Z,-3
-            bus.Memory[0x0101] = 0xFD;          // displacement -3
-            int cycles = cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x00FF), "0x100 + 2 + (-3) = 0xFF.");
+            Cpu.Registers.F = Z80Flags.Z;
+            Cpu.Registers.PC = 0x0100;
+            Bus.Memory[0x0100] = 0x28;          // JR Z,-3
+            Bus.Memory[0x0101] = 0xFD;          // displacement -3
+            int cycles = Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x00FF), "0x100 + 2 + (-3) = 0xFF.");
             Assert.That(cycles, Is.EqualTo(12));
         }
 
@@ -98,20 +98,20 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void DJNZ_DecrementsB_TakesBranch_WhenStillNonZero()
         {
-            cpu.Registers.B = 0x05;
+            Cpu.Registers.B = 0x05;
             int cycles = LoadAndExecute(0x10, 0x03); // DJNZ +3
-            Assert.That(cpu.Registers.B, Is.EqualTo((byte)0x04));
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0005), "0 + 2 + 3 = 5.");
+            Assert.That(Cpu.Registers.B, Is.EqualTo((byte)0x04));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0005), "0 + 2 + 3 = 5.");
             Assert.That(cycles, Is.EqualTo(13));
         }
 
         [Test]
         public void DJNZ_NoTake_WhenBReachesZero()
         {
-            cpu.Registers.B = 0x01;
+            Cpu.Registers.B = 0x01;
             int cycles = LoadAndExecute(0x10, 0x03);
-            Assert.That(cpu.Registers.B, Is.EqualTo((byte)0x00));
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0002));
+            Assert.That(Cpu.Registers.B, Is.EqualTo((byte)0x00));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0002));
             Assert.That(cycles, Is.EqualTo(8));
         }
 
@@ -120,10 +120,10 @@ namespace RetroCore.CPU.Z80.Tests
         {
             // Classic DJNZ quirk: B = 0 decrements to 0xFF, so the branch is
             // taken (the loop runs 256 times instead of what you expected).
-            cpu.Registers.B = 0x00;
+            Cpu.Registers.B = 0x00;
             int cycles = LoadAndExecute(0x10, 0x03);
-            Assert.That(cpu.Registers.B, Is.EqualTo((byte)0xFF));
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0005));
+            Assert.That(Cpu.Registers.B, Is.EqualTo((byte)0xFF));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0005));
             Assert.That(cycles, Is.EqualTo(13));
         }
 
@@ -132,11 +132,11 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void CALL_nn_PushesReturnAddress_SetsPc()
         {
-            cpu.Registers.SP = 0xFF00;
+            Cpu.Registers.SP = 0xFF00;
             int cycles = LoadAndExecute(0xCD, 0x00, 0x80);
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x8000));
-            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)0xFEFE), "Stack decremented by 2.");
-            ushort pushed = (ushort)((bus.Memory[0xFEFF] << 8) | bus.Memory[0xFEFE]);
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x8000));
+            Assert.That(Cpu.Registers.SP, Is.EqualTo((ushort)0xFEFE), "Stack decremented by 2.");
+            ushort pushed = (ushort)((Bus.Memory[0xFEFF] << 8) | Bus.Memory[0xFEFE]);
             Assert.That(pushed, Is.EqualTo((ushort)0x0003), "Pushed PC = 3 (past the CALL).");
             Assert.That(cycles, Is.EqualTo(17));
         }
@@ -144,12 +144,12 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void RET_PopsAddress_AndJumps()
         {
-            cpu.Registers.SP = 0xFFFE;
-            bus.Memory[0xFFFE] = 0x78;
-            bus.Memory[0xFFFF] = 0x56;
+            Cpu.Registers.SP = 0xFFFE;
+            Bus.Memory[0xFFFE] = 0x78;
+            Bus.Memory[0xFFFF] = 0x56;
             int cycles = LoadAndExecute(0xC9);
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x5678));
-            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)0x0000), "0xFFFE + 2 = 0x10000 wraps to 0.");
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x5678));
+            Assert.That(Cpu.Registers.SP, Is.EqualTo((ushort)0x0000), "0xFFFE + 2 = 0x10000 wraps to 0.");
             Assert.That(cycles, Is.EqualTo(10));
         }
 
@@ -157,14 +157,14 @@ namespace RetroCore.CPU.Z80.Tests
         public void CALL_and_RET_RoundTrip()
         {
             // CALL 0x0100 at PC=0, then RET at 0x0100 → PC = 3, SP restored.
-            cpu.Registers.SP = 0xFF00;
-            bus.Memory[0x0000] = 0xCD; bus.Memory[0x0001] = 0x00; bus.Memory[0x0002] = 0x01;
-            bus.Memory[0x0100] = 0xC9;
-            cpu.ExecuteOne(); // CALL
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0100));
-            cpu.ExecuteOne(); // RET
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0003));
-            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)0xFF00));
+            Cpu.Registers.SP = 0xFF00;
+            Bus.Memory[0x0000] = 0xCD; Bus.Memory[0x0001] = 0x00; Bus.Memory[0x0002] = 0x01;
+            Bus.Memory[0x0100] = 0xC9;
+            Cpu.ExecuteOne(); // CALL
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0100));
+            Cpu.ExecuteOne(); // RET
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0003));
+            Assert.That(Cpu.Registers.SP, Is.EqualTo((ushort)0xFF00));
         }
 
         [TestCase((byte)0xC4, Z80Flags.None, true,  TestName = "CALL_NZ_Taken")]
@@ -177,12 +177,12 @@ namespace RetroCore.CPU.Z80.Tests
         [TestCase((byte)0xFC, Z80Flags.S,   true,  TestName = "CALL_M_Taken")]
         public void CALL_cc_CyclesMatch_TakenOrNot(byte opcode, Z80Flags flags, bool shouldTake)
         {
-            cpu.Registers.SP = 0xFF00;
-            cpu.Registers.F = flags;
+            Cpu.Registers.SP = 0xFF00;
+            Cpu.Registers.F = flags;
             int cycles = LoadAndExecute(opcode, 0x00, 0x80);
             Assert.That(cycles, Is.EqualTo(shouldTake ? 17 : 10));
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)(shouldTake ? 0x8000 : 0x0003)));
-            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)(shouldTake ? 0xFEFE : 0xFF00)));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)(shouldTake ? 0x8000 : 0x0003)));
+            Assert.That(Cpu.Registers.SP, Is.EqualTo((ushort)(shouldTake ? 0xFEFE : 0xFF00)));
         }
 
         [TestCase((byte)0xC0, Z80Flags.None, true,  TestName = "RET_NZ_Taken")]
@@ -195,13 +195,13 @@ namespace RetroCore.CPU.Z80.Tests
         [TestCase((byte)0xF8, Z80Flags.S,   true,  TestName = "RET_M_Taken")]
         public void RET_cc_CyclesMatch_TakenOrNot(byte opcode, Z80Flags flags, bool shouldTake)
         {
-            cpu.Registers.SP = 0xFFFE;
-            bus.Memory[0xFFFE] = 0x78;
-            bus.Memory[0xFFFF] = 0x56;
-            cpu.Registers.F = flags;
+            Cpu.Registers.SP = 0xFFFE;
+            Bus.Memory[0xFFFE] = 0x78;
+            Bus.Memory[0xFFFF] = 0x56;
+            Cpu.Registers.F = flags;
             int cycles = LoadAndExecute(opcode);
             Assert.That(cycles, Is.EqualTo(shouldTake ? 11 : 5));
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)(shouldTake ? 0x5678 : 0x0001)));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)(shouldTake ? 0x5678 : 0x0001)));
         }
 
         // ─── RST n ─────────────────────────────────────────────────────────
@@ -216,12 +216,12 @@ namespace RetroCore.CPU.Z80.Tests
         [TestCase((byte)0xFF, (ushort)0x0038, TestName = "RST_38")]
         public void RST_n_PushesPc_JumpsToVector(byte opcode, ushort expectedVector)
         {
-            cpu.Registers.SP = 0xFF00;
-            cpu.Registers.PC = 0x1234;
-            bus.Memory[0x1234] = opcode;
-            int cycles = cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo(expectedVector));
-            ushort pushed = (ushort)((bus.Memory[0xFEFF] << 8) | bus.Memory[0xFEFE]);
+            Cpu.Registers.SP = 0xFF00;
+            Cpu.Registers.PC = 0x1234;
+            Bus.Memory[0x1234] = opcode;
+            int cycles = Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo(expectedVector));
+            ushort pushed = (ushort)((Bus.Memory[0xFEFF] << 8) | Bus.Memory[0xFEFE]);
             Assert.That(pushed, Is.EqualTo((ushort)0x1235), "Return address = PC past RST.");
             Assert.That(cycles, Is.EqualTo(11));
         }

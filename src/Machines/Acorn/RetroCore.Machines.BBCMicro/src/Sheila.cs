@@ -101,9 +101,11 @@ namespace RetroCore.Machines.BBCMicro
 
         /// <summary>
         /// The Econet station number returned from <c>$FE18-$FE1F</c> (the STATID links).
-        /// The links can make any value from 0 to 255 (Service Manual, October 1985, IC80). The default
-        /// <c>$FE</c> (254) is a choice of this emulator; set per machine config.
+        /// The links can make any value from 0 to 255 (Service Manual, October 1985, IC80).
         /// </summary>
+        /// <remarks>
+        /// The default <c>$FE</c> (254) is a choice of this emulator; set per machine config.
+        /// </remarks>
         public byte EconetStationId { get; set; } = 0xFE;
 
         /// <summary>
@@ -154,8 +156,11 @@ namespace RetroCore.Machines.BBCMicro
         /// Only fires when a variant has subscribed; while unsubscribed the
         /// <c>$FE34-$FE37</c> range stays part of the Model B's full-block ROMSEL
         /// mirror (real Model B hardware decodes ROMSEL across the whole <c>$FE30</c>
-        /// block). The B+ uses bit 7 for shadow-display enable, see <see cref="PagingChosenByA2"/>.
+        /// block).
         /// </summary>
+        /// <remarks>
+        /// The B+ uses bit 7 for shadow-display enable, see <see cref="PagingChosenByA2"/>.
+        /// </remarks>
         public event PagingRegisterWrite? OnAccconWrite;
 
         /// <summary>
