@@ -63,6 +63,18 @@ The message says why. The usual reasons:
 Saved games of the kinds `.sp`, `.zx`, `.snp`, `.slt` and others are not read: change them to `.z80` or `.szx` with a
 program that can.
 
+<!--only: zxspectrumplus3-->
+## A disk does not start
+
+- "Loader" waits for a tape: the disk has no program that starts by itself. Choose "+3 BASIC" in the menu, type `cat`
+  and Enter to see the files, then `load "name"` and Enter.
+- The file is refused when it is put in: it is not a `.dsk` file of the +3. Many machines use the ending `.dsk` for
+  their own kind of disk file; the one of the +3 starts with the text "MV - CPC" or "EXTENDED CPC DSK".
+- The game starts to load and then stops or starts again: it may have a copy protection that is not built. See
+  [what does not work](media.md#what-does-not-work).
+- The line under the menu does not name drive B: put a disk into the second drive and press reset.
+
+<!--end-->
 ## "Loaded without ..."
 
 The saved game is loaded, but it was made on a machine with something this machine does not have. The log says what was

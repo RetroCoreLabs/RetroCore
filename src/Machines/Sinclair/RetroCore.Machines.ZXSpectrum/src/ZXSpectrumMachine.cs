@@ -17,6 +17,7 @@ using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.GeneralInstruments;
+using RetroCore.Chips.Nec.Floppy.UPD765;
 using RetroCore.Chips.Sinclair;
 using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
@@ -328,6 +329,7 @@ namespace RetroCore.Machines.ZXSpectrum
                     _printerPort = new SpectrumPlus3PrinterPort();
                     _bus.AttachIODevice(_paging3);       // $1FFD
                     _bus.AttachIODevice(_printerPort);   // $0FFD
+                    if (cfg.HasDiskDrive) BuildDiskController();
                 }
             }
 
@@ -348,6 +350,7 @@ namespace RetroCore.Machines.ZXSpectrum
 
             // The cassette: its byte stream, its storage slot and the recorder for SAVE (ZXSpectrumMachine.Files.cs).
             SetUpTapeAndFiles();
+            SetUpDiskDrives();
 
             // Hand every clocked chip to the DeviceScheduler. Must precede Reset().
             RegisterScheduledDevices();
@@ -473,6 +476,13 @@ namespace RetroCore.Machines.ZXSpectrum
                 RegisterDeviceByFrequency(_ay, _config.ClockHz / 2.0, "AY-3-8912");
             }
 
+            // +3: the disk controller counts microseconds (one Clock is one microsecond), and sleeps between the
+            // things it times.
+            if (_fdc != null)
+            {
+                RegisterDeviceByFrequency(_fdc, UPD765FDC.ClockHz, "uPD765A");
+            }
+
             // From here on the Z80 gives the chips their T-states itself, cycle by cycle.
             _cpu.AttachBusClock(new UlaClock(this, DeviceScheduler!));
         }
@@ -493,6 +503,10 @@ namespace RetroCore.Machines.ZXSpectrum
         // A write to port $1FFD of a +2A or a +3.
         private void ApplyPort1FFD(byte value)
         {
+            // "D3 - Disk motor": the paging lock does not hold this bit ("ZX Spectrum +3" manual, chapter 8, part
+            // 24, names bits 0 to 2 as the paging bits).
+            SetDiskMotor((value & DiskMotorBit) != 0);
+
             // "D5 is a safety feature - once this bit has been set, no further paging operations will work" ("ZX
             // Spectrum +3" manual, chapter 8, part 24), so bits 0 to 2 stay as they are after the lock.
             if (_paging != null && !_paging.IsLocked)
@@ -981,6 +995,10 @@ namespace RetroCore.Machines.ZXSpectrum
             _beeper.Reset();
             _keyboard.Reset();
             _ay?.Reset();
+
+            // The disk controller is not on the bus as a device of its own, so the bus does not reset it.
+            _fdc?.Reset();
+            SetDiskMotor(false);
             // The AY's divide-by-2 is now the scheduler's TickInterval, so there is no
             // accumulator left to clear here. ResetDeviceScheduler is deliberately NOT
             // called: the registrations are built once in the constructor and must survive

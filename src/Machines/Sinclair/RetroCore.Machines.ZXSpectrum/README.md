@@ -33,7 +33,7 @@ enum value + one config-table row + ROM bytes.
 | `128k` / `128` | ZX Spectrum 128 "Toastrack" (1985/86) | 128 KB paging + AY-3-8912 |
 | `+2` | ZX Spectrum +2 (1986, made by Amstrad) | the board of the 128 with its own two ROMs and two joystick sockets; starts in its menu with its two ROM files |
 | `+2a` | ZX Spectrum +2A (made by Amstrad; year not known) | four ROMs, the second paging port `$1FFD` with its four memory maps of RAM only, the gate array with its own hold rules, a printer port that says "no printer", two joystick sockets; starts in its menu with its four ROM files |
-| `+3` | ZX Spectrum +3 (1987, made by Amstrad) | as the +2A; its disk controller and its 3 inch drive are not built |
+| `+3` | ZX Spectrum +3 (1987, made by Amstrad) | as the +2A, and the uPD765A disk controller with the 3 inch drive A: and the second drive B:, see [Disks](#disks) |
 
 What the 16K, the +2, the +2A and the +3 are built from:
 
@@ -49,6 +49,12 @@ What the 16K, the +2, the +2A and the +3 are built from:
 | +2A, +3: both paging ports are write only; port `$0FFD` is the printer data, and bit 0 of a read is BUSY, "1" with no printer | "ZX Spectrum +3" manual, chapter 8, part 23 |
 | +2A, +3: the timings of the 128; port addresses (`$7FFD`: bit 1 clear, bit 14 set, bit 15 clear; `$1FFD`: bit 1 clear, bit 12 set, bits 13-15 clear); a port that no device answers reads 255; bit 6 of port `$FE` is 0 with no tape signal; the waits 1, 0, 7, 6, 5, 4, 3, 2 from T-state 14365, for the banks 4 to 7, at the start of a memory cycle only; port `$FE` is not held | comp.sys.sinclair FAQ, "128K ZX Spectrum Reference", section "ZX Spectrum +2A / +3" |
 | +2A, +3: the menu has Loader, +3 BASIC, Calculator and 48 BASIC; two joystick sockets "at the left-hand side" | "ZX Spectrum +3" manual, chapters 2 and 10 |
+| +3: port `$2FFD` reads the main status register of the disk controller (uPD765A), port `$3FFD` is its data register, read and written | "ZX Spectrum +3" manual, chapter 8, part 23 |
+| +3: the built-in drive is A:, a second drive (Amstrad FD-1) on the socket at the back is B:; the Loader of the menu first tries a boot sector, then the files `*` and `DISK`, then the tape | "ZX Spectrum +3" manual, chapters 2, 5 and 10; chapter 8, parts 20 and 26 |
+| +3: the controller's US0 picks the drive (US1 is not connected), DRQ is not connected, one motor line goes to both drives | "Spectrum +3 Service Manual" (Amstrad), circuit diagram, PDF page 19 |
+| +3: +3DOS takes a second drive as connected when its drive status shows "ready" or "write protected" | read from the ROM: ROM 2 of versions 4.0 and 4.1, at `$1EDD` (SENSE DRIVE STATUS of unit 1, `AND $60`, `RET Z`) |
+| +3: the answers of the disk controller (the main status register, the three status registers, the ends of READ DATA, WRITE DATA, READ ID and FORMAT A TRACK, the non-DMA mode) | uPD765 data sheet (NEC, December 1978) and its application note (March 1979) |
+| +3: the two forms of a `.dsk` file | "Disk image file format" and "Extended DSK image definition" (the two published descriptions of the format) |
 | +2A, +3: "48 BASIC" of the menu leaves `$30` in port `$7FFD` and `$04` in port `$1FFD` | measured with the ROMs in this machine |
 | 16K: memory at `$4000`-`$7FFF` only | the zx-state File Format 1.5, ZXSTRAMPAGE ("For 16k Spectrums, only page 5 (0x4000 - 0x7fff) is saved") |
 | 16K: the timings of the 48K | comp.sys.sinclair FAQ, "16K / 48K ZX Spectrum Reference" |
@@ -67,6 +73,16 @@ Not known for the +2A and the +3, and chosen:
   clear; the bits read 1.
 - How the sound chip's three outputs are mixed: taken as on the +2.
 - The year the +2A came out.
+- The address lines that pick the ports `$2FFD` and `$3FFD`. Taken by the rule of `$1FFD`: bit 1 clear, bit 13 set,
+  bits 14 and 15 clear; bit 12 picks the data register.
+- Whether the interrupt output of the disk controller reaches the processor. It is not connected here; the ROM looks
+  at the main status register.
+- What the ready line of the real drive does while the motor is off. Here a drive is ready when a disk is in it.
+- How far the head of the real drive goes past track 39. Here the drive has 42 tracks.
+- Whether the reset of the +3 resets the disk controller. Here it does.
+- What the write protect line of an empty 3 inch drive gives. The ROM finds the second drive only when it is "ready" or
+  "write protected", so an empty drive reads "write protected" here. The manual says it the other way round (chapter 8,
+  part 27, DD ASK 1: "If unit 1 is not-ready and write-protected, then unit 1 is missing"); the ROM is followed.
 - The +3 manual says NOPs in held memory run at "2.66Mhz as opposed to the normal 3.55MHz". That number was not
   checked against this machine.
 
@@ -163,6 +179,43 @@ Lawson's (Amstrad) comp.sys.sinclair post of 31 August 1999. It lets emulators i
 long as the copyright messages are not changed and the ROMs are not sold, and asks for this note:
 "Amstrad have kindly given their permission for the redistribution of their copyrighted material
 but retain that copyright".
+
+## Disks
+
+The ZX Spectrum +3 has the NEC uPD765A disk controller (`UPD765FDC` of `RetroCore.Chips.Nec`) at the ports `$2FFD` and
+`$3FFD` (`SpectrumPlus3DiskPort`), run by the scheduler at 1 MHz, with every byte moved by the processor through the data
+register. Bit 3 of port `$1FFD` is the motor. The two drives are the storage slot `disk`: unit 0 is the built-in drive A:,
+unit 1 is the second drive B:, which is connected when the first disk is put into it (+3DOS looks for it at power-on and
+at a reset). Each drive has one head.
+
+A disk is a `.dsk` file in one of its two forms, read by `CpcDiskImage` of `RetroCore.Machines.Base`:
+
+| | "MV - CPC" | "EXTENDED CPC DSK" |
+|---|---|---|
+| Disk information block: tracks at 30h, sides at 31h | read | read |
+| Size of a track | one size for all, bytes 32h-33h | a table from 34h, one byte a track, in units of 256 bytes |
+| A track that was never formatted | a block that lists no sector | size 0 in the table, no block in the file |
+| Track information block: track, side, sector size, number of sectors, gap 3, filler | read and written | read and written |
+| Sector information list: C, H, R, N, ST1, ST2 | read and written | read and written, with the length of each sector |
+| Sector sizes | the size of the track for every sector; 1800h bytes for size code 6 | each sector its own |
+
+What the controller gives back to the program from the two status bytes of a sector: a checksum error in the ID field
+(DE), a checksum error in the data (DE and DD), the deleted data mark (CM), a missing data mark (MA and MD), and for a track
+without sectors the missing address mark (MA). A sector that is written loses its error bits; FORMAT writes the track
+information block new.
+
+Not built:
+
+- Sectors that the extended form keeps several times because they read differently each time: the first copy is given
+  every time.
+- The data rate and recording mode bytes of the extended form, and the place of each sector on the track: the track is
+  laid out as the controller formats one, with the gap 3 of the file.
+- A file that grows: a track is formatted only when it fits in the room the file has for it.
+- The second side of a disk with two sides (the drive has one head, and the disk cannot be turned over).
+- The controller commands READ A TRACK and the three SCAN commands; they answer "invalid command".
+- A new, empty `.dsk` file from the program. `CpcDiskImage.NewUnformatted` makes one; no command or window uses it.
+
+What the +3 writes goes into the file at once; a disk put in read-only, or a file marked read-only, is write-protected.
 
 ## Saved games
 

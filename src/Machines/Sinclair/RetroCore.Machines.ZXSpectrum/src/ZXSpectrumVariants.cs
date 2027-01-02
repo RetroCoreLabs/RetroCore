@@ -267,7 +267,7 @@ namespace RetroCore.Machines.ZXSpectrum
         DisplayName = "ZX Spectrum +3",
         FolderName = "ZXSpectrum",
         WindowTitle = "ZX Spectrum +3 Emulator",
-        Description = "Sinclair ZX Spectrum +3 (1987), made by Amstrad: 128 KB, four ROMs with +3DOS, the memory maps of RAM only and two joystick sockets. Needs the four ROM files plus3-40-0.rom to plus3-40-3.rom (or plus3-41-0.rom to plus3-41-3.rom) in the ROMs folder to start in its menu.",
+        Description = "Sinclair ZX Spectrum +3 (1987), made by Amstrad: 128 KB, four ROMs with +3DOS, a 3 inch disk drive (.dsk files), the memory maps of RAM only and two joystick sockets. Needs the four ROM files plus3-40-0.rom to plus3-40-3.rom (or plus3-41-0.rom to plus3-41-3.rom) in the ROMs folder to start in its menu.",
         Family = "Z80",
         Vendor = "Sinclair Research",
         ScreenWidth = 296,
@@ -305,6 +305,7 @@ namespace RetroCore.Machines.ZXSpectrum
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = "joystick", Default = "sinclair",
         Values = JoystickOptionValues, ValueLabels = OwnSocketsJoystickOptionLabels, ValueDescriptions = ZXSpectrumPlus2Machine.Plus2JoystickOptionDescriptions,
         Description = "The joysticks of the computer: its own two sockets, or an interface plugged in instead. It can be changed while the computer runs.")]
+    [MediaDirectory(MachineMediaType.Disks, "Disks", "3 inch disks as .dsk files")]
     [MachineHelp("Spectrum")]
     public sealed class ZXSpectrumPlus3Machine : ZXSpectrumMachine
     {

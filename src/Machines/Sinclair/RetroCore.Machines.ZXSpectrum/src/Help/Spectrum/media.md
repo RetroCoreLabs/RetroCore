@@ -5,7 +5,90 @@
 | `.sna`, `.z80`, `.szx` | a saved game: the whole machine at one moment | the game goes on at once from where it was saved |
 | `.tap`, `.tzx`, `.pzx`, `.csw` | a tape | the tape is put in the recorder and plays; the Spectrum must be told to load it |
 
+<!--only: zxspectrum, zxspectrumplus, zxspectrum16k, zxspectrum128, zxspectrumplus2, zxspectrumplus2a-->
 Floppy disks (`.dsk`, `.trd`, `.scl`) do not work: this machine has no disk drive.
+<!--end-->
+<!--only: zxspectrumplus3-->
+A floppy disk of the +3 is a `.dsk` file: see [Disks](#disks). Disks of add-on drives (`.trd`, `.scl`) do not work.
+
+## Disks
+
+The +3 has a disk drive for 3 inch disks in its case: drive A:. A disk is a `.dsk` file, of the kind that starts with the
+text "MV - CPC" or with "EXTENDED CPC DSK". Put disk files in the folder
+<!--=folder:Media/Disks-->`Machines/ZXSpectrum/Media/Disks`<!--/--> of the RetroCore data folder.
+
+### Start a game from a disk
+
+1. Put the disk in: drop the `.dsk` file on the window, or press "Disks", then "Mount..." in the row of drive A:.
+2. The menu is on the screen, with the bar on "Loader". Press Enter.
+
+In the console:
+
+```
+machine.mount disk "game.dsk"
+kb.enter
+```
+
+"Loader" starts a disk that was made to start by itself. With any other disk it goes on to the tape. Then choose
+"+3 BASIC" in the menu (arrow down, Enter) and type:
+
+```
+cat
+load "name"
+```
+
+`cat` lists the files on the disk, and `load "name"` loads one of them. Press Enter after each. The first key after a
+message such as `0 OK` only takes the message away.
+
+The drive turns at the speed of the real one, so a game takes as long to load as on the +3.
+
+### Save on a disk
+
+In +3 BASIC `save "name"` saves the program on the disk in drive A:. What the +3 writes goes into the `.dsk` file at once.
+Keep a copy of a disk you care about.
+
+To keep a file as it is, put the disk in write-protected:
+
+```
+machine.mount disk "game.dsk" --readonly true
+```
+
+The +3 then finds the disk write-protected: `save` ends with "Disk is write protected", and nothing is written.
+
+`format "a:"` in +3 BASIC makes an empty disk of the one in the drive, and everything on it is gone. RetroCore cannot make
+a new `.dsk` file yet: take a copy of a disk file and format the copy. A disk that was never formatted gives "missing
+address mark - Retry, Ignore or Cancel?" when it is read: press C, then format it.
+
+Take the disk out with "Eject" in the "Disks" window, or:
+
+```
+machine.unmount disk
+```
+
+### The second drive
+
+Drive B: is the extra drive that is plugged into the socket at the back of the +3:
+
+```
+machine.mount disk "data.dsk" --unit 1
+```
+
+The drive is plugged in when the first disk is put into it. The +3 looks for a second drive when it starts and at a
+reset: after the first disk, press reset. The line under the menu then says "Drives A:, B: and M: available."
+
+### What does not work
+
+- A disk with a copy protection that needs a sector to read differently each time: such a sector reads the same every
+  time here. The game may refuse to start.
+- The other side of a disk. A real 3 inch disk is turned over for its second side; of a `.dsk` file with two sides the +3
+  reaches the first side only.
+- Formatting a track the file has no room for: a `.dsk` file does not grow. This happens with a track the file marks as
+  never formatted, and with a format that puts more on a track than the file holds for it. The +3 reports an error.
+- A saved game (`.z80`, `.szx`) does not hold the disk. Opening a saved game leaves the disks in the drives as they are.
+
+Read errors that the `.dsk` file records for a sector (a checksum error, a deleted sector, a track that was never
+formatted) are given to the program as the real disk gives them.
+<!--end-->
 
 ## Open a saved game
 
@@ -55,6 +138,10 @@ type `"` twice, so `LOAD ""` is on the screen, press Enter, and put the tape in.
 <!--only: zxspectrumplus2-->
 
 The real +2 has its cassette recorder in the case. Here the tape row of the window "Disks" is that recorder.
+<!--end-->
+<!--only: zxspectrumplus3-->
+With a disk in drive A: that starts by itself, "Loader" starts the disk and not the tape: take the disk out first.
+
 <!--end-->
 <!--only: zxspectrumplus2a, zxspectrumplus3-->
 1. The menu is on the screen, with the bar on "Loader". Press Enter.
