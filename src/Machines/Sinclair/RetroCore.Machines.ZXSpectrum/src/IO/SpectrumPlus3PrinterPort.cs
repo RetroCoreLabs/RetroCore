@@ -89,7 +89,7 @@ namespace RetroCore.Machines.ZXSpectrum.IO
         public byte ReadPort(uint port) => NoPrinter;
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port) => NoPrinter;
+        public override byte PeekPort(uint port) => NoPrinter;
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value)
