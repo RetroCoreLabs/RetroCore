@@ -33,6 +33,10 @@ namespace RetroCore.Machines.Tiki100
     /// A <see cref="WD17XXFDC"/> is a controller together with one drive. The board has one controller, so the track,
     /// sector and data registers are carried over when another drive is selected.
     /// </remarks>
+    // The controller and the drives as one part. The FD1797 is a part of its own in the chip list: no maker, part number or year is stated here.
+    [Chip(0,
+        Name = "Floppy disk system",
+        Description = "The FD1797 controller at ports $10-$13 with its two drives, and the drive select, motor and density lines from the system register at port $1C.")]
     internal class TikiFloppySetup : IChip
     {
         private readonly WD17XXFDC[] _drives = new WD17XXFDC[DriveCount];

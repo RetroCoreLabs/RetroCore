@@ -8,6 +8,7 @@
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.Tiki100.Keyboard
 {
@@ -43,6 +44,10 @@ namespace RetroCore.Machines.Tiki100.Keyboard
     /// Col 11:  HOME     RIGHT    NP2      NP3         ENTER    —        —        —
     /// </code>
     /// </summary>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard matrix",
+        Description = "The key matrix of the TIKI-100, 12 columns by 8 rows, read one column at a time on I/O ports $00-$03.")]
     public sealed class KeyboardMapper : MatrixKeyboardBase
     {
         private const int ColumnCount = 12;
