@@ -342,6 +342,74 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Message functions 10B and 11B, read and write of the logical data memory of a process (guide ND-05.012.01, 13.5 and 13.6), go through the address
+        /// tables of the process. When a page is missing half way, the message is answered with status 4, error return, and has the page fault in it. When the
+        /// page is there and the same message comes again, it is done from the start.
+        /// </summary>
+        /// <remarks>
+        /// 012434B finds "a message is being handled" (bit 1 of AL#10, set by 007615B), so the fault does not stop the process as in <see cref="Real3Start_PageFault_Answers46BRecord"/>:
+        /// 012447B to 012450B put the record at word 16B of the message (14B after the status word, whose address is in AM#12) and status 4 in AL#25. The record is the number of the trap (011300B), the address (011314B), the
+        /// physical segment (011315B) and the status word of the walk (011316B).
+        /// </remarks>
+        /// <param name="function">
+        /// The function value: 10B or 11B.
+        /// </param>
+        [TestCase((ushort)8)]
+        [TestCase((ushort)9)]
+        public void DataMemoryMessage_WithAMissingPage_IsAnErrorReturn(ushort function)
+        {
+            const uint Buffer = 0x0100;                                     // word address in the ND-100
+            const uint Address = (DataLaPage + 1) * 2048 - 8;               // 8 bytes in page 4, 8 bytes in page 5
+            const uint NextPhysPage = 7;
+            CpuND500UC cpu = ActivatedStart([0x00], mapDataPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            RunToIdle(cpu);
+
+            bool read = function == 8;
+            ushort[] m = nd3022.Nd100Memory;
+            for (uint i = 0; i < 8; i++)
+            {
+                m[Buffer + i] = (ushort)(read ? 0x5555 : 0xC0C1 + 0x0202 * i);
+                mem.Write(DataPhysPage * 2048 + 2040 + i, 1, read ? 0xC0 + i : 0x55);
+                mem.Write(NextPhysPage * 2048 + i, 1, read ? 0xC8 + i : 0x55);
+            }
+
+            Send();
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)4), "error return");
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+            Assert.That(((uint)m[MsgBase + 15] << 16) | m[MsgBase + 16], Is.EqualTo((DataLaPage + 1) * 2048), "the address that failed");
+            Assert.That(m[MsgBase + 17], Is.EqualTo((ushort)Psn), "the physical segment");
+            Assert.That(m[MsgBase + 18] & 0xFF, Is.EqualTo(2), "zero in the last index entry");
+            Assert.That(Copied(), Is.EqualTo("C0C1C2C3C4C5C6C7" + "5555555555555555"), "what came before the missing page");
+
+            mem.Write(IndexPage * 2048 + (DataLaPage + 1) * 2, 2, NextPhysPage);
+            Send();
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(Copied(), Is.EqualTo("C0C1C2C3C4C5C6C7" + "C8C9CACBCCCDCECF"));
+
+            void Send()
+            {
+                ushort[] words = [1, 0, X5Cpu, 0, function, 0, (ushort)Address, 0, (ushort)Buffer, 16, 0, 0, 0, 0, 0, 0, 0];
+                words.CopyTo(m, MsgBase + 2);
+                nd3022.Activate(MsgBase);
+                cpu.Regs.S2 = 1u << 5;
+                RunToIdle(cpu);
+            }
+
+            string Copied()
+            {
+                string text = "";
+                for (uint i = 0; i < 16; i++)
+                {
+                    uint value = read ? (uint)(m[Buffer + i / 2] >> (i % 2 == 0 ? 8 : 0)) & 0xFF
+                        : mem.Read(i < 8 ? DataPhysPage * 2048 + 2040 + i : NextPhysPage * 2048 + i - 8, 1);
+                    text += value.ToString("X2");
+                }
+
+                return text;
+            }
+        }
+
+        /// <summary>
         /// Trace summary of the translated run - the walker word list for the
         /// TICK-MODEL doc.
         /// </summary>
