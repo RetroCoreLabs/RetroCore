@@ -425,6 +425,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>
         /// CFFTXXX: the complex transform both ways, with the numbers of elements that take each of its paths.
         /// </summary>
+        /// <remarks>
+        /// With 2 elements the library has no table of sines and uses function 55B, where the microprogram works out the sine and the cosine of each
+        /// step itself (015570B, 015613B to 015624B, 016104B). With more it fills a table with the SIN instruction and uses the instruction 177516B.
+        /// </remarks>
         /// <param name="count">
         /// The number of complex elements.
         /// </param>
@@ -432,7 +436,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// 1 or -1.
         /// </param>
         [Test]
-        public void ComplexTransform([Values(4, 8, 32, 128, 1024)] int count, [Values(1, -1)] int direction)
+        public void ComplexTransform([Values(2, 4, 8, 32, 128, 1024)] int count, [Values(1, -1)] int direction)
         {
             uint[] c = Words(Noise(2 * count, count));
             double[] expected = Transform(Values(c), direction);
@@ -452,6 +456,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <param name="count">
         /// The number of real elements.
         /// </param>
+        [TestCase(4)]
+        [TestCase(8)]
         [TestCase(16)]
         [TestCase(64)]
         [TestCase(1024)]
