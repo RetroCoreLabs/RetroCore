@@ -20,6 +20,12 @@ turns RetroIO's errors into one exception with a reason.
   image and puts the files on the copy (folders on the way are made); the source is not
   changed.
 - `DiskImageFilesException` with a `DiskImageProblem`: the reason, by name.
+- `BlankDiskImageMaker.Instance`: makes a new, formatted disk image from one of RetroIO's blank
+  layouts (`pc-720k`, `cbm-d64`, `amstrad-pcw-180k` and the others), with the layout's default
+  options. A machine declares a formatted kind of new disk by the id of a layout; the storage
+  window and `machine.newdisk` hand this maker to the machine, which checks the folder and that
+  no file is overwritten and lets the maker fill the new file.
+  `BlankDiskImageMaker.TryGetLayout(id, ...)` gives a layout's size and file name ending.
 
 A Norsk Data (SINTRAN) disk opens the same way, for reading only: `List` of the root gives the
 users of the disk, `List` of a user gives that user's files, and a file is
@@ -47,6 +53,10 @@ RetroIO is not on nuget.org yet. Its packages come from GitHub Packages, at the 
 pinned in `src/eng/build/Directory.Packages.props`. GitHub Packages asks for a login even to read a public package: set the environment variables `RETROCORE_NUGET_USER` (a GitHub user name) and `RETROCORE_NUGET_TOKEN` (a personal access token with the `read:packages` scope) before the first restore.
 
 ## Tests
+
+`tests/BlankDiskImageMakerTests.cs`: layouts of the PC, Commodore, Amiga, Amstrad and TIKI-100
+providers are known and come out at exactly their size; what the Amstrad PCW 180 KB layout holds,
+byte by byte; an unknown layout makes nothing.
 
 `tests/DiskImageFilesTests.cs`: a 20 MB AT disk (MBR, one FAT16 partition) and a 1.44 MB floppy
 made by RetroIO in a temporary folder. Write and read back after closing, overwrite, delete,

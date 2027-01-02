@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `BlankDiskImageMaker` makes a new, formatted disk image from one of RetroIO's blank layouts (`pc-720k`, `cbm-d64`,
+  `amstrad-pcw-180k` and the others), with the layout's default options. It is the maker a window or a command hands
+  to a machine for the kinds of new disk that name a layout; `TryGetLayout` gives a layout's size and file ending.
+
 - On Linux too, an image a machine or another program has open is refused as in use, in plain
   words; only the Windows error numbers were known. Uses `HeldFile` from RetroCore.Abstractions.
 - First version: files onto and off floppy images and FAT partitions of MBR hard-disk images
