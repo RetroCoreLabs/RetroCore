@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - a new disk image can be any kind of disk, not only a size
+- `StorageImageSize` describes one kind of new disk image: besides the id, the name and the size it now says
+  whether the disk is formatted (`IsFormatted`), which maker writes it (`Maker`: `ZerosMaker` or `LayoutMaker`) and
+  what the maker needs (`MakerOption`, for a layout its id). The size is kept in bytes, so a container file that is
+  not a whole number of 512-byte sectors fits. `StorageImageSize.Unformatted` and `StorageImageSize.FromLayout` make
+  the two usual kinds. The two constructors for hard disk sizes are unchanged and give an unformatted disk of zeros.
+- `IStorageImageMaker`: the maker a host hands in for the kinds that are not made of zeros.
+- `IStorageMountable.CreateImage` has a second form that takes the maker. The first form is unchanged.
+
 ### Added - free ROM files a machine can be started with (2027-01-02)
 - `MachineFreeRomAttribute` names, next to a machine's ROM slot, a free file that fills it: name, licence, project page,
   address, size and SHA-256.
