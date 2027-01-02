@@ -339,9 +339,8 @@ namespace RetroCore.Machines.C128
         // stay at 1 MHz - see C128ProcessorClock.
         private bool _fast;
 
-        // The Z80's odd T-state: the scheduler gets one tick for two of them (Run), and this one
-        // is kept for the next instruction, so no half tick is lost.
-        private int _fastTickCarry;
+        // The clock the Z80 reports its bus cycles to: one clock of the chips for two T-states.
+        private readonly C128Z80Clock _z80Clock;
 
         // The clock the 8502 reports its bus accesses to: one or two accesses in each clock of the chips.
         private readonly C128ProcessorClock _processorClock;
@@ -941,6 +940,8 @@ namespace RetroCore.Machines.C128
             // The 8502 reports each bus access to its clock, which gives the scheduler the clocks of the chips.
             _processorClock = new C128ProcessorClock(DeviceScheduler!, _vic, _cpu, address => BankedInAt(address, write: true));
             _cpu.AttachBusClock(_processorClock);
+            _z80Clock = new C128Z80Clock(DeviceScheduler!);
+            _z80.AttachBusClock(_z80Clock);
             _keyboard.MachineTicks = () => DeviceScheduler!.CurrentTick;
             RegisterDeviceByFrequency(_vic, CpuClockHz, "VIC-IIe");
             // NOT the CPU clock. The VDC renders a whole frame every MOS8563.TicksPerFrame ticks,
@@ -1544,7 +1545,7 @@ namespace RetroCore.Machines.C128
             _fast = false;
             _processorClock.Fast = false;
             _processorClock.UseOneAccess();
-            _fastTickCarry = 0;
+            _z80Clock.Reset();
             _cpu.ClockSpeed = PalClock;
 
             // Reset the CPU first (clears latches), THEN raise RESET so it survives to
@@ -1999,35 +2000,27 @@ namespace RetroCore.Machines.C128
                 {
                     _processorClock.UseOneAccess();   // those of the 8502
                     int z80Cycles = _z80.ExecuteOne();
-                    if (DeviceScheduler != null)
-                    {
-                        // The Z80's rate relative to the φ2 chips (CIA1 / CIA2 / SID / VIC / VDC) depends on
-                        // the system clock, like the 8502's — it is NOT always 2:1:
-                        //  - FAST (2 MHz, the CP/M default with the VDC 80-col console): the Z80 runs at
-                        //    twice the φ2 rate, so advance ONE scheduler tick per TWO Z80 T-states, carrying
-                        //    the odd T-state in _fastTickCarry. WITHOUT this the CIA timers ran 2x too fast
-                        //    in CP/M: CIA1 Timer B underflowed twice as often, flooding the Z80 with a
-                        //    perpetual Timer-B interrupt (ICR stuck at $82) and skewing all CP/M timing.
-                        //  - SLOW (1 MHz): the VIC-IIe cannot fetch a 40-column image at 2 MHz, so enabling
-                        //    the 40-col display (e.g. SCREEN40 ON clears VIC $D030 bit 0 = CLKRATE) drops the
-                        //    WHOLE machine — Z80 included — to 1 MHz. Now the Z80 and the φ2 chips run at the
-                        //    SAME rate, so advance ONE tick per T-state. Keeping the ÷2 here halved the
-                        //    CIA/SID/VDC + IEC/1571-burst cadence relative to the Z80 burst loop, desyncing
-                        //    the timing-critical fast-serial disk transfer → garbage sector → BDOS reported
-                        //    the drive bad ("Invalid Drive", BDOS fn 17) on every access after SCREEN40 ON.
-                        // NOTE: the C128 Z80 runs at 2 MHz whenever CP/M uses the VDC 80-col console
-                        // (independent of the 8502 fast bit _fast, which is FALSE here because the 8502 is
-                        // idle), so the ÷2 is UNCONDITIONAL — do NOT key it off _fast (that broke the
-                        // keyboard, proving the Z80 is 2 MHz even with _fast=false). The 40-col slowdown is
-                        // a separate signal (VIC display-enable / $D030) handled elsewhere.
-                        int total = _fastTickCarry + z80Cycles;
-                        int ticks = total >> 1;          // 2 MHz Z80 : 1 MHz φ2 → floor(total / 2)
-                        _fastTickCarry = total & 1;      // remember the odd half-cycle
-                        for (int c = 0; c < ticks; c++)
-                        {
-                            DeviceScheduler.ProcessTick();   // clocks the IEC bus too — it is a registered device
-                        }
-                    }
+                    // The Z80 reports every bus cycle to its clock (C128Z80Clock), which clocks the chips: one
+                    // clock for two T-states. Why that rate, and never keyed off the 8502's fast bit:
+                    // The Z80's rate relative to the φ2 chips (CIA1 / CIA2 / SID / VIC / VDC) depends on
+                    // the system clock, like the 8502's — it is NOT always 2:1:
+                    //  - FAST (2 MHz, the CP/M default with the VDC 80-col console): the Z80 runs at
+                    //    twice the φ2 rate, so advance ONE scheduler tick per TWO Z80 T-states, carrying
+                    //    the odd T-state in C128Z80Clock. WITHOUT this the CIA timers ran 2x too fast
+                    //    in CP/M: CIA1 Timer B underflowed twice as often, flooding the Z80 with a
+                    //    perpetual Timer-B interrupt (ICR stuck at $82) and skewing all CP/M timing.
+                    //  - SLOW (1 MHz): the VIC-IIe cannot fetch a 40-column image at 2 MHz, so enabling
+                    //    the 40-col display (e.g. SCREEN40 ON clears VIC $D030 bit 0 = CLKRATE) drops the
+                    //    WHOLE machine — Z80 included — to 1 MHz. Now the Z80 and the φ2 chips run at the
+                    //    SAME rate, so advance ONE tick per T-state. Keeping the ÷2 here halved the
+                    //    CIA/SID/VDC + IEC/1571-burst cadence relative to the Z80 burst loop, desyncing
+                    //    the timing-critical fast-serial disk transfer → garbage sector → BDOS reported
+                    //    the drive bad ("Invalid Drive", BDOS fn 17) on every access after SCREEN40 ON.
+                    // NOTE: the C128 Z80 runs at 2 MHz whenever CP/M uses the VDC 80-col console
+                    // (independent of the 8502 fast bit _fast, which is FALSE here because the 8502 is
+                    // idle), so the ÷2 is UNCONDITIONAL — do NOT key it off _fast (that broke the
+                    // keyboard, proving the Z80 is 2 MHz even with _fast=false). The 40-col slowdown is
+                    // a separate signal (VIC display-enable / $D030) handled elsewhere.
 
                     _z80SpeedLimiter.Add(z80Cycles);
                     _pacedUntil = DeviceScheduler?.CurrentTick ?? 0;   // or the 8502 would wait for this time once more
@@ -2114,7 +2107,7 @@ namespace RetroCore.Machines.C128
 
             // Reset the half-cycle carry on any transition so a stale odd cycle from a
             // previous fast burst cannot leak across the mode change.
-            _fastTickCarry = 0;
+            _z80Clock.Reset();
             PaceCpu();   // what ran at the old speed
             // Re-pace the throttle: 2 MHz target while fast, 1 MHz (PAL φ2) otherwise.
             _fast = fast;
