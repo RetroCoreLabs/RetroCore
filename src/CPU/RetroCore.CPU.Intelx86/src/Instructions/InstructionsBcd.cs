@@ -145,10 +145,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.SF = (al & 0x80) != 0;
             cpu.ZF = al == 0;
             cpu.PF = FlagCompute.ParityLut[al];
-            // RCA 2026-05-18: 8088 silicon for AAM clears CF/AF/OF after
+            // 8088 silicon for AAM clears CF/AF/OF after
             // success. Intel spec marks these "undefined"; SingleStepTests/
-            // 8088 captures the silicon-observed values. Adds ~85 % to D4
-            // pass-rate.
+            // 8088 captures the silicon-observed values.
             cpu.CF = false;
             cpu.AF = false;
             cpu.OF = false;
@@ -170,12 +169,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
             byte multiplier = MemoryAccess.FetchByte(ref cpu);
             byte ah = (byte)(cpu.AX >> 8);
             byte al = (byte)(cpu.AX & 0xFF);
-            // RCA 2026-05-18: 8088 silicon for AAD treats the final step
+            // 8088 silicon for AAD treats the final step
             // as a byte ADDITION `AL + (AH*imm)&0xFF`. ALL six arithmetic
             // flags (SF/ZF/PF/AF/CF/OF) reflect that addition. Intel spec
             // marks AF/CF/OF as undefined; SingleStepTests/8088 captures
-            // the silicon-observed addition-derived values. Adds ~85 % to
-            // D5 pass-rate.
+            // the silicon-observed addition-derived values.
             byte mulLow = (byte)(ah * multiplier);   // low byte of the AH*imm product
             int sum = al + mulLow;
             byte resultAl = (byte)sum;

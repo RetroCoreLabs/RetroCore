@@ -39,8 +39,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // A denied port access is a #GP(0) FAULT: the saved CS:EIP names the IN / OUT / INS /
         // OUTS itself (i486 PRM 1992, section 9.1), which is why every denial below goes
         // through RaiseFaultOnInstruction. A virtual-8086 monitor (Windows 3.x in 386
-        // enhanced mode) reads the instruction at the saved address to emulate it; until
-        // 2026-11-09 it was handed the next instruction's address instead
+        // enhanced mode) reads the instruction at the saved address to emulate it
         // (tests V86TrapRestartTests).
 
         /// <summary><c>0xE4</c> — IN AL, imm8.</summary>
@@ -260,8 +259,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // after the table ... and it must be within the segment limit" (i486 PRM 1992,
             // section 8.3.2, 486prm.txt lines 9849-9855). Both bytes past the limit, or either
             // one, deny the access. The tested bits (at most four, starting at bit 0-7 of the
-            // first byte) always lie within those two bytes. Until 2026-11-10 only the bytes
-            // holding the port's own bits were read (V86TrapRestartTests).
+            // first byte) always lie within those two bytes, but both bytes are read
+            // whatever the bits (V86TrapRestartTests).
             uint byteOff = mapBase + ((uint)port >> 3);
             if (byteOff + 1u > cpu.TrLimit)
             {
@@ -419,10 +418,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <remarks>
         /// With 16-bit addressing this is the original per-size code (DI, and its 64 KB
         /// wrap), unchanged. With 32-bit addressing (a 32-bit code segment, or a 0x67 prefix)
-        /// the index is EDI and the REP count ECX, as the 80386 manual gives for INS. Before
-        /// 2026-11-02 INS and OUTS always used DI / SI / CX, so a 32-bit protected-mode
-        /// kernel's REP INSB into a buffer past 64 KB (SCO Xenix 386 has exactly such a
-        /// routine: EDI, ECX, EDX, then F3 6C) went to the wrong address.
+        /// the index is EDI and the REP count ECX, as the 80386 manual gives for INS. A 32-bit
+        /// protected-mode kernel's REP INSB into a buffer past 64 KB needs it (SCO Xenix 386
+        /// has exactly such a routine: EDI, ECX, EDX, then F3 6C); with DI / SI / CX the
+        /// bytes would go to the wrong address.
         /// </remarks>
         /// <param name="cpu">CPU state.</param>
         /// <param name="a32">True for 32-bit addressing.</param>

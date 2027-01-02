@@ -683,9 +683,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // registers CR0, CR2, and CR3" (i486 Programmer's Reference Manual (1992), MOV, 486prm.txt
             // line 31101). OUR READING, not a quote: that manual names no fault for another index;
             // Intel's later manuals give #UD for a reserved control register, and that is raised
-            // here. Until 2026-11-10 CR4 was kept and read back, and CR1 and CR5-CR7 were dropped
-            // or read as 0 (Early486Tests).
-            // CR4 on the later 486 DX (CpuLevel.Intel80486DX), since 2026-12-26. Intel's data book for
+            // here (Early486Tests).
+            // CR4 on the later 486 DX (CpuLevel.Intel80486DX): Intel's data book for
             // the family (241731-002, January 1995, section 4.2.3.1, page 2-56) describes CR4 with VME
             // (bit 0), PVI (bit 1) and PSE (bit 4), and says those features are in particular models
             // only, shown by the CPUID feature flags. The SL Enhanced Intel486 addendum (241696-002,
@@ -752,9 +751,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // registers CR0, CR2, and CR3" (i486 Programmer's Reference Manual (1992), MOV, 486prm.txt
             // line 31101). OUR READING, not a quote: that manual names no fault for another index;
             // Intel's later manuals give #UD for a reserved control register, and that is raised
-            // here. Until 2026-11-10 CR4 was kept and read back, and CR1 and CR5-CR7 were dropped
-            // or read as 0 (Early486Tests).
-            // CR4 on the later 486 DX (CpuLevel.Intel80486DX), since 2026-12-26. Intel's data book for
+            // here (Early486Tests).
+            // CR4 on the later 486 DX (CpuLevel.Intel80486DX): Intel's data book for
             // the family (241731-002, January 1995, section 4.2.3.1, page 2-56) describes CR4 with VME
             // (bit 0), PVI (bit 1) and PSE (bit 4), and says those features are in particular models
             // only, shown by the CPUID feature flags. The SL Enhanced Intel486 addendum (241696-002,
@@ -778,8 +776,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 case 0:
                     // On the i486 ET (bit 4) "is hardwired to 1" (i486 PRM 1992, 486prm.txt
                     // lines 21880-21886); the 80386 keeps what is written, which is how its BIOS
-                    // records an 80287 (ET = 0) or 80387 (ET = 1). Until 2026-11-10 the 486
-                    // stored it as written (Cr0ExtensionTypeTests).
+                    // records an 80287 (ET = 0) or 80387 (ET = 1)
+                    // (Cr0ExtensionTypeTests).
                     if (cpu.Level >= (byte)CpuLevel.Intel80486)
                     {
                         src |= 0x10u;
@@ -794,7 +792,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     // this MOV, and CR0 keeps its value (section 9.2, page 9-3). This covers a program in
                     // real-address mode that sets PG alone, and one in protected mode that clears PE while PG
                     // stays set. LMSW needs no check: it "does not affect the PG bit, and it cannot be used to
-                    // clear the PE bit" (section 4.2, page 4-9). Until this was written the value was stored.
+                    // clear the PE bit" (section 4.2, page 4-9).
                     if ((src & Cr0PgAndPe) == Cr0Pg)
                     {
                         RaiseFaultOnInstruction(ref cpu, VectorGeneralProtection, 0);
@@ -861,8 +859,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
-            // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
-            // privilege. What the register does is still not modelled.
+            // special registers, 486prm.txt lines 31076-31115).
+            // What the register does is not modelled.
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;
@@ -880,8 +878,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
-            // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
-            // privilege. What the register does is still not modelled.
+            // special registers, 486prm.txt lines 31076-31115).
+            // What the register does is not modelled.
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;
@@ -955,7 +953,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // The far pointer: m16:16 (offset word, selector at +2) under a 16-bit operand size,
             // m32:16 (offset dword, selector at +4) under a 32-bit one, at a 16- or 32-bit EA
-            // (Operand.ReadFarPointer; before 2026-11-04 a 32-bit EA above 64 KB was cut to 16 bits).
+            // (Operand.ReadFarPointer; a 32-bit EA above 64 KB is used whole).
             Operand.ReadFarPointer(ref cpu, in m, out uint farOffset, out ushort farSelector);
             // Route through Operand.WriteSeg with index 2 (SS) to inherit
             // the interrupt-inhibit latch — same as POP SS.
@@ -989,7 +987,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // The far pointer: m16:16 (offset word, selector at +2) under a 16-bit operand size,
             // m32:16 (offset dword, selector at +4) under a 32-bit one, at a 16- or 32-bit EA
-            // (Operand.ReadFarPointer; before 2026-11-04 a 32-bit EA above 64 KB was cut to 16 bits).
+            // (Operand.ReadFarPointer; a 32-bit EA above 64 KB is used whole).
             Operand.ReadFarPointer(ref cpu, in m, out uint farOffset, out ushort farSelector);
             Operand.WriteSeg(ref cpu, 4, farSelector);
             // The segment register is loaded FIRST: a load that faults throws, so the
@@ -1021,7 +1019,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // The far pointer: m16:16 (offset word, selector at +2) under a 16-bit operand size,
             // m32:16 (offset dword, selector at +4) under a 32-bit one, at a 16- or 32-bit EA
-            // (Operand.ReadFarPointer; before 2026-11-04 a 32-bit EA above 64 KB was cut to 16 bits).
+            // (Operand.ReadFarPointer; a 32-bit EA above 64 KB is used whole).
             Operand.ReadFarPointer(ref cpu, in m, out uint farOffset, out ushort farSelector);
             Operand.WriteSeg(ref cpu, 5, farSelector);
             // The segment register is loaded FIRST: a load that faults throws, so the

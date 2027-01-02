@@ -40,7 +40,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// </para>
     /// <para>
     /// <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no CPUID
-    /// (Early486Tests). Since 2026-12-26 the later 486 DX (<see cref="CpuLevel.Intel80486DX"/>)
+    /// (Early486Tests). The later 486 DX (<see cref="CpuLevel.Intel80486DX"/>)
     /// installs it, with the answers of Intel's SL Enhanced Intel486 data sheet addendum
     /// (241696-002, November 1993, section 5.4.1); tests <c>Later486DxTests</c>.
     /// </para>
@@ -80,8 +80,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <para>THE STEPPING DIGIT 5 IS NOT FROM INTEL. The addendum says "Please contact Intel
         /// for stepping ID details", and no Intel document found gives it. 0415h is the value
         /// tables on the web that are not Intel's list for the SL Enhanced Intel486 DX; the
-        /// owner chose it on 2026-12-26. Until then this constant was 0400h (family 4,
-        /// model 0, stepping 0), which the addendum's model number contradicts.</para>
+        /// owner chose it. 0400h (family 4,
+        /// model 0, stepping 0) is contradicted by the addendum's model number.</para>
         /// </remarks>
         internal const uint CpuidVersion486DX = 0x00000415;
 
@@ -215,8 +215,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // regard to the result of the comparison" (Intel SDM vol. 2, CMPXCHG: "ELSE ZF := 0;
         // accumulator := TEMP; DEST := TEMP"). The i486 PRM 1992 agrees in its exceptions:
         // "#GP(0) if the result is in a nonwritable segment" (486prm.txt, CMPXCHG). So a failed
-        // compare on a read-only segment or page faults. Until 2026-11-10 the failed case did
-        // not write, and did not fault.
+        // compare on a read-only segment or page faults.
         //
         // Flags are set as if a CMP between the implicit accumulator and
         // r/m had been performed (CF, OF, SF, ZF, AF, PF). The 0xB0 form
@@ -264,9 +263,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // CMPXCHG r/m32, r32. i486 Processor Programmer's Reference Manual (1990),
                 // CMPXCHG, page 26-62: "Compare EAX with r/m dword. If equal, set ZF and load
                 // dword reg into r/m dword. Else, clear ZF and load r/m dword into EAX." The
-                // whole dword is read and written, in a register and in memory alike. This
-                // path used to read and write only the low 16 bits (ReadRm16 / WriteRm16), so
-                // a dword compare saw a zero-extended word and a successful exchange stored
+                // whole dword is read and written, in a register and in memory alike. The
+                // 16-bit accessors (ReadRm16 / WriteRm16) are wrong here:
+                // a dword compare would see a zero-extended word and a successful exchange would store
                 // only half of the new value.
                 uint dst = Operand.ReadRm32(ref cpu, in m);
                 uint eax = cpu.EAX;
@@ -329,8 +328,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// i486 Processor Programmer's Reference Manual (1990), XADD, page 26-283: the same
         /// opcode is "XADD r/m32,r32 ... Exchange dword register and r/m dword; load sum into
         /// r/m dword" when the operand size is 32 bits, with the flags "affected as if an ADD
-        /// instruction had been executed". This handler used to run the 16-bit form whatever
-        /// the operand size, so the top 16 bits of both operands were never added or exchanged.
+        /// instruction had been executed". The handler
+        /// follows the operand size, so the top 16 bits of both operands are added and exchanged too.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
@@ -363,7 +362,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpInvd_0F08(ref CpuState8086 cpu)
         {
             // Privileged (i486 PRM 1992, 486prm.txt lines 21338-21348): #GP(0) at CPL above 0
-            // and in virtual-8086 mode. Until 2026-11-09 it ran at any privilege
+            // and in virtual-8086 mode
             // (V86TrapRestartTests). The 486's internal cache is write-through, so emptying it
             // loses no data; the next accesses go to memory and take longer.
             if (RaiseGpIfCplNonZero(ref cpu))
@@ -380,7 +379,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpWbinvd_0F09(ref CpuState8086 cpu)
         {
             // Privileged (i486 PRM 1992, 486prm.txt lines 21338-21348): #GP(0) at CPL above 0
-            // and in virtual-8086 mode. Until 2026-11-09 it ran at any privilege
+            // and in virtual-8086 mode
             // (V86TrapRestartTests). The 486's internal cache is write-through, so emptying it
             // loses no data; the next accesses go to memory and take longer.
             if (RaiseGpIfCplNonZero(ref cpu))

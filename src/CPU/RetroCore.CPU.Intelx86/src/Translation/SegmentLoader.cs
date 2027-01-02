@@ -124,8 +124,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// Reference Manual (1986) section 9.1: a fault is reported "with the machine restored
         /// to a state that permits the instruction to be restarted"; section 9.8.11: the
         /// segment-not-present handler loads the segment and the instruction runs again.
-        /// Until 2026-11-09 these faults were delivered from here with EIP already past the
-        /// instruction, so Windows 3.11 loaded a segment for PROGMAN's mov es, dx and returned
+        /// Delivered with EIP already past the instruction, the fault would make
+        /// Windows 3.11 load a segment for PROGMAN's mov es, dx and return
         /// to the instruction AFTER it (tests SegmentLoadFaultRestartTests).
         /// </exception>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -160,8 +160,8 @@ namespace RetroCore.CPU.Intelx86.Translation
             uint slotOffset = (uint)(selector & 0xFFF8);
             // Outside the table is #GP(selector) for SS too: "Selector index must be within
             // its descriptor table limits else #GP(selector)" (i486 PRM 1992, MOV, 486prm.txt
-            // line 31023). Only a not-present SS segment is #SS (line 31027). Until 2026-11-10
-            // an SS selector past the limit raised #SS (test386.asm test 0Bh, MOV SS,FFF8).
+            // line 31023). Only a not-present SS segment is #SS (line 31027;
+            // test386.asm test 0Bh, MOV SS,FFF8, checks the selector past the limit).
             if (slotOffset + 7u > tableLimit)
             {
                 throw new Cpu8086FaultException(Instructions.Instructions.VectorGeneralProtection, errSel, hasErrorCode: true);
@@ -453,7 +453,7 @@ namespace RetroCore.CPU.Intelx86.Translation
 
             // No interrupt hold-off here: it belongs to MOV SS and POP SS, not to every
             // SS load (LSS, far RET, IRET, task switch do not have it; i486 PRM 1992,
-            // 486prm.txt lines 10087-10091). Until 2026-11-09 every SS load set it.
+            // 486prm.txt lines 10087-10091).
         }
 
         /// <summary>

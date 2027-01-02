@@ -127,9 +127,9 @@ namespace RetroCore.CPU.Intelx86.Translation
         {
             if ((cpu.CR0 & 0x1u) == 0) return false;
             // Virtual-8086 mode: the segment value is not a selector; CS loads the
-            // real-mode way (80386 PRM section 15.1.2). Until 2026-11-09 only CR0.PE was
-            // tested here, so a far JMP or CALL in DOS under Windows 3.11 enhanced mode
-            // looked the segment up as a descriptor and faulted (tests V86FarTransferTests).
+            // real-mode way (80386 PRM section 15.1.2). CR0.PE alone is not the test:
+            // a far JMP or CALL in DOS under Windows 3.11 enhanced mode must not have
+            // its segment looked up as a descriptor (tests V86FarTransferTests).
             if (cpu.Vm) return false;
             if ((selector & 0xFFFCu) == 0) return false;
 
@@ -157,7 +157,6 @@ namespace RetroCore.CPU.Intelx86.Translation
             // manual's own Table 9-5, which lists what makes #TS (a new TSS that is not valid, no privilege rule),
             // nor section 9.8.13, which puts "Violating privilege rules" under #GP. #GP is used for CALL too; it
             // is not measured on a real 386. The fault is on the instruction, so its address is the one saved.
-            // Until this check was written a program at level 3 could switch to any task.
             int descriptorDpl = (access5 >> 5) & 0x3;
             int rpl = selector & 0x3;
             int cpl = Instructions.Instructions.CurrentCpl(ref cpu);
@@ -177,8 +176,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // manual of 1990, JMP page 17-89 and CALL page 17-44, under TASK-GATE, after the two privilege
             // lines; 80286 manual of 1987, "Task Gate must be PRESENT else #NP (gate selector)", pages B-25 and
             // B-57). Section 9.9.11 (page 9-17) names "a gate descriptor which is marked segment-not-present" as
-            // a cause of this fault. It is a fault on the instruction. Until this check was written a task gate
-            // with its present bit clear switched tasks.
+            // a cause of this fault. It is a fault on the instruction.
             if ((access5 & 0x80) == 0)
             {
                 RaiseGateNotPresent(ref cpu, selector);
@@ -247,7 +245,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// goes onto the new task's stack). Into a 32-bit task it is a doubleword: "The error
         /// code is pushed on the stack as a doubleword" (section 9.8, line 10514). Into a 16-bit
         /// (80286) task the i486 PRM does not give the width; a word is pushed, the only width
-        /// the 80286 has (NOT verified on a real 486). Until 2026-11-10 the code was not pushed.
+        /// the 80286 has (NOT verified on a real 486).
         /// </remarks>
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void DispatchIdtTaskGate(ref CpuState8086 cpu, ushort gateTssSelector, ushort errorCode, bool hasErrorCode, bool isSoftwareInt, bool isExternal)
@@ -315,8 +313,6 @@ namespace RetroCore.CPU.Intelx86.Translation
         //    one to change for these three checks. NOT measured on a real 386.
         //  - 80286 (manual of 1987, 210498-005): #GP (TSS selector) for CALL (page B-25), JMP (page B-57) and INT
         //    (page B-49); #TS (new TSS selector) for IRET (page B-51).
-        // Until this was written the local bit was not looked at (the descriptor was read from the LDT and the
-        // task was switched), and the other two cases raised #GP for every way.
         private static byte VectorForUnusableTssSelector(ref CpuState8086 cpu, SwitchWay way)
         {
             if (way == SwitchWay.Return
@@ -333,8 +329,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         // Numeric values of 8-15 in bits 3-0 of the access byte for control descriptors will cause a protection
         // exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987, 210498-005, Appendix D,
         // item 4, page D-1; Figure 6-4, page 6-6: "9-F = RESERVED BY INTEL"). The exception is the one each
-        // caller raises for a descriptor that is not a TSS. Until this was written an 80286 took types 9 and B
-        // for a TSS and switched to it. The same rule for the gates is at CallGate.TryDispatch and at the gate
+        // caller raises for a descriptor that is not a TSS. The same rule for the
+        // gates is at CallGate.TryDispatch and at the gate
         // type check of RaiseProtectedInterruptInternal.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static bool IsTssType(ref CpuState8086 cpu, byte type)
@@ -397,12 +393,12 @@ namespace RetroCore.CPU.Intelx86.Translation
 
             byte newType = (byte)(newAccess & 0x0F);
             // A TSS: 32-bit (type 9 available, B busy) or 16-bit (1 available, 3 busy; i486 PRM
-            // 1992, 486prm.txt lines 7521-7525). Until 2026-11-10 a 16-bit TSS raised #GP here.
+            // 1992, 486prm.txt lines 7521-7525).
             bool new32 = (newType & 0x8) != 0;
             // Bit 4 of the access byte is clear in a system descriptor. It is looked at first: the type field of
             // a code or data segment has other meanings, and a writable data segment that was loaded once (type
-            // 3: writable, accessed) has the same four bits as a busy 16-bit TSS. Until this was checked a task
-            // gate that named such a data segment switched to it as if it were a TSS.
+            // 3: writable, accessed) has the same four bits as a busy 16-bit TSS. Without this check a task
+            // gate that names such a data segment would switch to it as if it were a TSS.
             if ((newAccess & 0x10) != 0 || !IsTssType(ref cpu, newType))
             {
                 RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction, external,
@@ -413,9 +409,8 @@ namespace RetroCore.CPU.Intelx86.Translation
             // The TSS must be marked present: "TSS descriptor is present in memory", NP, error code "New Task's
             // TSS" (386 DX manual of 1990, Table 7-1, step 1, page 7-10; 80286 manual of 1987, Table 8-1, page
             // 8-6). Like every check before the state is saved it is a fault in the old task, on the instruction
-            // (see RaiseBeforeSwitch). Until this was changed this fault, and the limit fault below, saved the address of
-            // the instruction AFTER the JMP, CALL or INT n, so a handler that made the TSS present and returned
-            // skipped the switch.
+            // (see RaiseBeforeSwitch). A handler that makes the TSS
+            // present and returns so runs the JMP, CALL or INT n again, and the switch is made.
             if ((newAccess & 0x80) == 0)
             {
                 RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorSegmentNotPresent, newTssSelector, onInstruction, external,
@@ -432,11 +427,9 @@ namespace RetroCore.CPU.Intelx86.Translation
             //    task" in section 9.9.13 (page 9-19); JMP page 17-89. 80286 manual of 1987: Table 8-1, "Incoming
             //    TSS is idle", GP (page 8-6). The CALL page (17-44, for a task gate) and the INT page (17-76)
             //    print #TS for this check; the three places above are followed. NOT measured on a real 386.
-            //    Until this was written only CALL and the interrupts were checked, and a far JMP to a busy TSS,
-            //    also to the running task itself, switched.
+            //     A far JMP is checked too, also one to the running task itself.
             //  - Clear when it must be set is #TS: "New TSS must be busy, else #TS(new TSS selector)" (IRET,
-            //    TASK-RETURN, page 17-79; 80286 manual, page B-51). Until this was written IRET returned to a
-            //    task that was not busy.
+            //    TASK-RETURN, page 17-79; 80286 manual, page B-51).
             // The pages of the instructions print this check before the present check, Table 7-1 and the 80286's
             // Table 8-1 after it. The order of the tables is kept; which one a real processor has is not known.
             bool newBusy = (newType & 0x2) != 0;
@@ -481,8 +474,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // IRET: "Busy bit of old task: Bit is cleared", "NT flag of old task: Flag is cleared"). NT is cleared
             // before the state is saved, so the flags in the old TSS have NT clear. This is done here, after
             // every check that can refuse the switch: "Mark the task just abandoned as NOT BUSY" stands after
-            // SWITCH-TASKS on the IRET page (17-79), and a fault before it leaves the task as it was. Until this
-            // was moved here TaskReturn cleared both before the checks.
+            // SWITCH-TASKS on the IRET page (17-79), and a fault before it leaves the task as it was.
             if (forTaskReturn)
             {
                 ClearBusyBit(ref cpu, oldTrSelector);
@@ -543,8 +535,8 @@ namespace RetroCore.CPU.Intelx86.Translation
             // CALL or interrupt, the Link field of the new TSS references the old TSS. Any errors discovered by
             // the processor after this point are handled in the context of the new task" (section 9.9.10, page
             // 9-17). A fault from the checks below so finds the new task's TSS in TR, which is where the
-            // processor looks for the handler's stack. Until this order was made, TR and the back link were
-            // written after the segment registers were loaded.
+            // processor looks for the handler's stack. So TR and the back link are
+            // written before the segment registers are loaded.
             cpu.TrSelector = (ushort)(newTssSelector & 0xFFFC);
             cpu.TrBase = newTssBase;
             cpu.TrLimit = newTssLimit;
@@ -573,7 +565,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // Intel's manuals for later processors print "No change" in this cell: the Pentium Processor Family
             // Developer's Manual, Volume 3, 1995 (241430-004, Table 13-2), and the Intel Architecture manual of
             // 1997 (243192-001, Table 6-2, page 6-15). The package has no Pentium; a processor type added later
-            // follows its own manual here. Until this was written the flag was left as the new TSS had it. NOT
+            // follows its own manual here. NOT
             // measured on a real processor. IRET is the other way round: "No change", the flag is the one the
             // new TSS holds, and nothing is done for it here.
             else if (way == SwitchWay.Jump)
@@ -626,9 +618,9 @@ namespace RetroCore.CPU.Intelx86.Translation
         // the saved address is "the first instruction of the new task" (section 9.9.12, page 9-18, said there of
         // the stack fault; section 7.5 step 5 for all of them). The error code is the selector that failed.
         //
-        // Until this was written the selectors were loaded one after the other with SegmentLoader.Load, which
-        // checks the bounds of the table only; its #GP was raised in the middle, and the routine then went on
-        // loading the other registers and the stack pointer over the state of the handler it had just entered.
+        // SegmentLoader.Load is not used for this: it checks the bounds of the table only and raises its #GP in the
+        // middle, and the loading of the other registers and the stack pointer would then go on over the state
+        // of the handler just entered.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool LoadSegmentsOfNewTask(ref CpuState8086 cpu, in NewTaskSelectors sel, bool external)
         {
@@ -672,9 +664,8 @@ namespace RetroCore.CPU.Intelx86.Translation
             // every selector with the local bit fails the bounds check. That a TSS may hold a null LDT selector
             // is not printed in these words; "The system also may be set up with no LDTs" (section 5.1, page
             // 5-7) and, for the 80286, "Load the LDTR selector from the task's GDT or 0000H (null) if an LDT is
-            // not needed" (80286 manual, section 10.4.2, page 10-7) say a task without one exists. Until this
-            // was written a task with a null LDT selector kept the base and limit of the old task's LDT and
-            // could use the old task's local segments.
+            // not needed" (80286 manual, section 10.4.2, page 10-7) say a task without one exists. With the
+            // base and limit of the old task's LDT kept, such a task could use the old task's local segments.
             cpu.LdtrSelector = sel.Ldt;
             cpu.LdtrBase = 0;
             cpu.LdtrLimit = 0;
@@ -850,9 +841,9 @@ namespace RetroCore.CPU.Intelx86.Translation
             // The LDT selector, CR3, the stacks of levels 0 to 2 and the word with the T bit and the I/O map base
             // are NOT written: "Static fields the processor reads, but does not change. These fields are set up
             // when a task is created" (section 7.1, page 7-2, which lists the LDT selector first), and of LLDT
-            // "The LDT field in the task state segment does not change" (page 17-102). Until this was changed
-            // the LDT register's selector was written into the LDT field here, so a task whose system had
-            // loaded another LDT with LLDT came back with that LDT. The back link is written by the loading
+            // "The LDT field in the task state segment does not change" (page 17-102). Written here, the LDT
+            // register's selector would make a task whose system has loaded another LDT with LLDT come back
+            // with that LDT. The back link is written by the loading
             // side, for CALL and the interrupts.
         }
 
@@ -889,10 +880,10 @@ namespace RetroCore.CPU.Intelx86.Translation
         //    maintained" (Intel SDM vol. 3A, Task Management, page 7-16). Intel does not say
         //    what they become. No Intel document found for it. They are set to FFFF, the value
         //    the test program test386.asm expects.
-        //    NOT measured on a real 386 or 486 (owner's decision of 2026-11-10).
+        //    NOT measured on a real 386 or 486 (owner's decision).
         //  - FS and GS: a 16-bit TSS has no fields for them, and no Intel text says what they
         //    hold. They are loaded with the null selector, from the same source as FFFF. NOT
-        //    measured (owner's decision of 2026-11-10).
+        //    measured (owner's decision).
         //  - EIP is the 16-bit IP, zero-extended.
         // The segment selectors are given back as plain numbers; LoadSegmentsOfNewTask checks and loads them.
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -994,8 +985,7 @@ namespace RetroCore.CPU.Intelx86.Translation
 
         // Reads the eight bytes of the descriptor a selector names into raw, which the caller owns (eight bytes
         // on its stack). False for a null selector and for one past the end of its table. The bytes go into the
-        // caller's buffer so that a task switch allocates nothing (test TaskSwitchNoGarbageTests); until this
-        // was changed every call made a new array.
+        // caller's buffer so that a task switch allocates nothing (test TaskSwitchNoGarbageTests).
         private static bool ReadDescriptorBytes(ref CpuState8086 cpu, ushort selector, System.Span<byte> raw,
             out uint descAddr, out byte access5)
         {

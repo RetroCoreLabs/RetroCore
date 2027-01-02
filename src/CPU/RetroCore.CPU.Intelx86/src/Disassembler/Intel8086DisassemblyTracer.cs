@@ -16,9 +16,9 @@ namespace RetroCore.CPU.Intelx86.Disassembler
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Found 2026-11-22 on the COHERENT 4.0.1 kernel (a 32-bit code segment): the shared
-    /// tracer printed AX..SP only, so the top half of every register was missing, and the
-    /// address column gave no way to tell the segment and offset apart. This line shows:
+    /// Needed for 32-bit code such as the COHERENT 4.0.1 kernel (a 32-bit code segment): the
+    /// shared tracer prints AX..SP only, so the top half of every register is missing, and its
+    /// address column gives no way to tell the segment and offset apart. This line shows:
     /// </para>
     /// <list type="bullet">
     /// <item><description>the LINEAR address of the instruction (segment base plus EIP,

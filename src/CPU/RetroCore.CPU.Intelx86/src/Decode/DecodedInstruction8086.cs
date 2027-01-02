@@ -516,7 +516,12 @@ namespace RetroCore.CPU.Intelx86.Decode
         /// <summary>Total encoded length in bytes (prefixes + opcode + ModR/M + displacement + immediate). The caller advances its disassembly cursor by exactly this much.</summary>
         public readonly byte Length;
 
-        /// <summary>True when the instruction runs with a 32-bit OPERAND size: a 32-bit code segment without a <c>0x66</c> prefix, or a 16-bit one with it (80386 Programmer's Reference Manual 1986, Table 17-1). 16-bit operand slots are then rendered as 32-bit (EAX/EBX/...) and 16-bit immediate slots are 32-bit. (Before 2026-11-22 this was the plain "0x66 seen" flag, which is the same thing in a 16-bit code segment.)</summary>
+        /// <summary>
+        /// True when the instruction runs with a 32-bit OPERAND size: a 32-bit code segment without a <c>0x66</c> prefix,
+        /// or a 16-bit one with it (80386 Programmer's Reference Manual 1986, Table 17-1). 16-bit operand slots are then
+        /// rendered as 32-bit (EAX/EBX/...) and 16-bit immediate slots are 32-bit. In a 16-bit code segment this is the
+        /// same as "a 0x66 prefix was seen".
+        /// </summary>
         public readonly bool OperandSizeOverride;
 
         /// <summary>True when the instruction runs with a 32-bit ADDRESS size: a 32-bit code segment without a <c>0x67</c> prefix, or a 16-bit one with it. The ModR/M decoder then uses the 32-bit forms (EAX..EDI base / index, SIB byte, 32-bit displacements) and a direct memory offset is 32 bits.</summary>

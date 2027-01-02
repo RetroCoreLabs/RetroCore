@@ -22,9 +22,8 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         /// older one.
         /// </summary>
         /// <remarks>
-        /// Ronny's decision of 2026-11-09: a fixed number larger than 1, so a missing label does
-        /// not make an instruction free. 3 is the figure the core used before the labels for an
-        /// instruction it had no timing for. It is never silent: the CPU logs every handler
+        /// The owner's decision: a fixed number larger than 1, so a missing label does
+        /// not make an instruction free. It is never silent: the CPU logs every handler
         /// without a label when it is created, and <c>CycleLabelTests</c> lists them and fails.
         /// </remarks>
         public const int FallbackCycles = 3;
