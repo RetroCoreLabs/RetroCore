@@ -336,18 +336,15 @@ namespace RetroCore.Machines.C128
         // FAST (2 MHz) state, driven by the VIC-IIe $D030 bit 0 (captured in the
         // C128IoBlock so the shared MOS6569 / the C64 are untouched). While set, the
         // 8502 runs at ~2 MHz but the φ2-clocked chips (VIC / VDC / SID / CIA1 / CIA2)
-        // stay at 1 MHz - see ClockChips().
+        // stay at 1 MHz - see C128ProcessorClock.
         private bool _fast;
 
         // The Z80's odd T-state: the scheduler gets one tick for two of them (Run), and this one
         // is kept for the next instruction, so no half tick is lost.
         private int _fastTickCarry;
 
-        // Whether the 8502 has two bus accesses in the current clock of the chips. Follows _fast one clock later.
-        private bool _twoAccesses;
-
-        // With two: whether the next one is the second.
-        private bool _secondHalf;
+        // The clock the 8502 reports its bus accesses to: one or two accesses in each clock of the chips.
+        private readonly C128ProcessorClock _processorClock;
 
         private readonly CommodoreRestoreKey _restoreKey = new CommodoreRestoreKey();
 
@@ -882,7 +879,6 @@ namespace RetroCore.Machines.C128
             // sees on its colour lines when it reads the screen before the processor has let
             // go of the bus, and at 2 MHz always. The Z80's byte is not known: $FF is given.
             _vic.SetBusCallbacks(IsCharacterRomForVic, () => _z80Active ? (byte)0xFF : _cpu.PeekDataBus());
-            _cpu.AttachBusClock(new ProcessorClock(this));
 
             // ── IEC serial bus (controller side) ──
             // Created here so the CIA2 port-A handler below can capture the controller.
@@ -942,6 +938,9 @@ namespace RetroCore.Machines.C128
             // 1 and pump the scheduler from Run(). BOTH displays (VIC + VDC) are
             // registered so each renders its own frames.
             EnableDeviceScheduler(PalClock);
+            // The 8502 reports each bus access to its clock, which gives the scheduler the clocks of the chips.
+            _processorClock = new C128ProcessorClock(DeviceScheduler!, _vic, _cpu, address => BankedInAt(address, write: true));
+            _cpu.AttachBusClock(_processorClock);
             _keyboard.MachineTicks = () => DeviceScheduler!.CurrentTick;
             RegisterDeviceByFrequency(_vic, CpuClockHz, "VIC-IIe");
             // NOT the CPU clock. The VDC renders a whole frame every MOS8563.TicksPerFrame ticks,
@@ -1543,8 +1542,8 @@ namespace RetroCore.Machines.C128
             // own Reset also clears its latched $D030 and would raise the event, but the
             // machine may reset without re-resetting the block, so do it here too.)
             _fast = false;
-            _secondHalf = false;
-            UseTwoAccesses(false);
+            _processorClock.Fast = false;
+            _processorClock.UseOneAccess();
             _fastTickCarry = 0;
             _cpu.ClockSpeed = PalClock;
 
@@ -1998,8 +1997,7 @@ namespace RetroCore.Machines.C128
                 // CPU on this very next step.
                 if (_z80Active)
                 {
-                    _secondHalf = false;
-                    UseTwoAccesses(false);   // those of the 8502
+                    _processorClock.UseOneAccess();   // those of the 8502
                     int z80Cycles = _z80.ExecuteOne();
                     if (DeviceScheduler != null)
                     {
@@ -2038,7 +2036,7 @@ namespace RetroCore.Machines.C128
                     continue;
                 }
 
-                // Every bus access of the 8502 clocks the chips itself (ClockChips).
+                // The 8502 reports every bus access to its clock (C128ProcessorClock), which clocks the chips.
                 _cpu.ExecuteOne();
                 PaceCpu();
                 if (_cpu.StopMode != StopMode.NONE) return StoppedBy(_cpu, executed);
@@ -2053,82 +2051,6 @@ namespace RetroCore.Machines.C128
         {
             EnterStoppedByCpu(cpu.StopMode, cpu.LastStopReason);
             return executed;
-        }
-
-        /// <summary>
-        /// The clock before each bus access of the 8502. At 1 MHz the chips get one clock and the VIC
-        /// can hold the processor. At 2 MHz there are two accesses in one clock of the chips, and nothing
-        /// holds the processor but the two waits of <see cref="WaitsForSecondHalf"/>.
-        /// </summary>
-        /// <remarks>Sets the RDY pin of the 8502, wired to the VIC's BA output; low holds a read.</remarks>
-        private void ClockChips()
-        {
-            _cpu.SetReady(ClockChipsForOneAccess());
-        }
-
-        // The clock the 8502 reports its bus accesses to. The 8502 can have two accesses in one clock of the
-        // chips, so the scheduler does not get a clock for each: ClockChips has the rule.
-        // ASSUMPTION kept from before: the rule stays in this class; only the way in is the shared one.
-        private sealed class ProcessorClock : ICpuAccessClock
-        {
-            private readonly C128Machine _machine;
-
-            public ProcessorClock(C128Machine machine) => _machine = machine;
-
-            public int BeforeAccess(int clocks, uint address, bool isWrite)
-            {
-                _machine.ClockChips();
-                return 0;
-            }
-
-            public void AfterInstruction(int clocks)
-            {
-            }
-        }
-
-        private bool ClockChipsForOneAccess()
-        {
-            if (_twoAccesses)
-            {
-                if (!_secondHalf && !WaitsForSecondHalf())
-                {
-                    _secondHalf = true;
-                    return true;
-                }
-
-                // The chips see both halves here, before the access of the second one: the byte of the first
-                // half is Cpu.LastBusByte, that of the second Cpu.PeekDataBus().
-                _secondHalf = false;
-                DeviceScheduler!.ProcessTick();
-                UseTwoAccesses(_fast);
-                return true;
-            }
-
-            DeviceScheduler!.ProcessTick();
-            UseTwoAccesses(_fast);
-            return !_vic.BaActive;
-        }
-
-        // The number of bus accesses of the 8502 in the next clock of the chips. A store in $D030 comes after
-        // the chips had their clock, so the one after the store still has the old speed. Read off the photos of
-        // a real C128D that come with the 2mhztest program of the public C128 test collection: they show
-        // which bytes of the instructions around both stores were on the bus in which half of a cycle.
-        private void UseTwoAccesses(bool two)
-        {
-            _twoAccesses = two;
-            _vic.CpuHasWholeBus = two;
-        }
-
-        // Whether an access that could be done in the first half of the cycle is done in the second.
-        // - The chips in $D000-$DFFF are clocked at 1 MHz and are reached in the second half only.
-        // - The VIC needs the first half to refresh the memory, five times in each raster line.
-        // Both are read off the timing-change0 program of the public C128 test collection, written on a
-        // real one: it stays level with the beam with 121 clocks a line (2 x 63 less 5), and counts 8
-        // clocks for an INC of $D020 against 6 for one of RAM.
-        private bool WaitsForSecondHalf()
-        {
-            uint address = _cpu.BusAddress;
-            return (address >= 0xD000 && address <= 0xDFFF && BankedInAt((ushort)address, write: true)) || _vic.RefreshIsNext;
         }
 
         // Counts the time since the last call for the speed limiter: by the clock of the chips, because the
@@ -2179,7 +2101,7 @@ namespace RetroCore.Machines.C128
         /// <summary>
         /// Apply (or clear) 2 MHz FAST mode in response to a VIC-IIe <c>$D030</c> bit-0
         /// change. Sets the CPU throttle clock to ~2× (so the host paces twice as many
-        /// instructions per wall-second); <see cref="ClockChips"/> gives the 8502 its second
+        /// instructions per wall-second); <see cref="C128ProcessorClock"/> gives the 8502 its second
         /// access from the next clock on, and the chips keep their 1 MHz φ2 cadence.
         /// </summary>
         /// <param name="fast"><see langword="true"/> for ~2 MHz, <see langword="false"/> for ~1 MHz.</param>
@@ -2196,6 +2118,7 @@ namespace RetroCore.Machines.C128
             PaceCpu();   // what ran at the old speed
             // Re-pace the throttle: 2 MHz target while fast, 1 MHz (PAL φ2) otherwise.
             _fast = fast;
+            _processorClock.Fast = fast;
             _cpu.ClockSpeed = fast ? FastClock : PalClock;
         }
 
@@ -2654,7 +2577,7 @@ namespace RetroCore.Machines.C128
         // processor had on the bus (Vic2Base.CpuHasWholeBus).
         private ushort VicFetchInFirstHalf(ushort vicAddress)
         {
-            return _twoAccesses ? _cpu.LastBusByte : VicFetch(vicAddress);
+            return _processorClock.TwoAccesses ? _cpu.LastBusByte : VicFetch(vicAddress);
         }
 
         private ushort VicFetch(ushort vicAddress)
