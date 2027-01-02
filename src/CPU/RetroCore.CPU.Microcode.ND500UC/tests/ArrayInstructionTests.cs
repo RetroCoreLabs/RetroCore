@@ -52,7 +52,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return words;
         }
 
-        private static uint[] Run(ushort opcode, uint function, uint[] block, uint[] a, uint[] b, int resultWords, uint results = VC, uint[]? c = null)
+        private static uint[] Run(ushort opcode, uint function, uint[] block, uint[] a, uint[] b, int resultWords, uint results = VC, uint[]? c = null,
+            Action<CpuND500UC>? inspect = null)
         {
             OracleRunner.MemCell[] memory = new OracleRunner.MemCell[block.Length + a.Length + b.Length + resultWords + 1];
             int cell = 0;
@@ -83,7 +84,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
 
             OracleState after = OracleRunner.RunMicroOnly([(byte)(opcode >> 8), (byte)opcode, 0x45], new OracleState { B = Local, R = function }, memory, check,
-                out uint[] values, budgetOverride: 200000);
+                out uint[] values, budgetOverride: 200000, microInspect: inspect);
             Assert.That(after.P, Is.EqualTo(OracleRunner.Program + 3));
             if (results == VC)
             {
@@ -437,6 +438,98 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
 
             Assert.That(illegal, Is.GreaterThan(0));
+        }
+
+        /// <summary>
+        /// VADD, VSUB, VMUL and VDIV when one element overflows, underflows or is divided by zero: the function stores a fixed value for that element, sets
+        /// the bit in status register 1 and goes on with the next element.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Read in the microprogram; the manual says nothing about it. An overflow gives the largest number with the sign of the result and bit 14
+        /// (012773B, 013004B, 013016B, 013033B, 012741B). VMUL and VDIV also look for an underflow, which gives zero and bit 13 (013017B, 013034B); VADD
+        /// and VSUB do not look for it.
+        /// </para>
+        /// <para>
+        /// VDIV looks at the divisor first (013025B, 013026B). A number divided by zero gives the largest number with the sign of the number, and zero
+        /// divided by zero gives zero; both set bit 12 (013035B to 013037B). Zero divided by a number is stored as zero without the division (013040B).
+        /// </para>
+        /// </remarks>
+        /// <param name="function">
+        /// The number of the function.
+        /// </param>
+        /// <param name="a">
+        /// The middle element of VA.
+        /// </param>
+        /// <param name="b">
+        /// The middle element of VB.
+        /// </param>
+        /// <param name="expected">
+        /// The middle element of the result.
+        /// </param>
+        /// <param name="status">
+        /// The bit of status register 1.
+        /// </param>
+        [TestCase(1u, 0x7FC00000u, 0x7FC00000u, 0x7FFFFFFFu, 1u << 14, Description = "VADD, overflow")]
+        [TestCase(1u, 0xFFC00000u, 0xFFC00000u, 0xFFFFFFFFu, 1u << 14, Description = "VADD, overflow of a negative sum")]
+        [TestCase(2u, 0xFFC00000u, 0x7FC00000u, 0x7FFFFFFFu, 1u << 14, Description = "VSUB, overflow")]
+        [TestCase(2u, 0x7FC00000u, 0xFFC00000u, 0xFFFFFFFFu, 1u << 14, Description = "VSUB, overflow of a negative difference")]
+        [TestCase(3u, 0x7EC00000u, 0x7EC00000u, 0x7FFFFFFFu, 1u << 14, Description = "VMUL, overflow")]
+        [TestCase(3u, 0xFEC00000u, 0x7EC00000u, 0xFFFFFFFFu, 1u << 14, Description = "VMUL, overflow of a negative product")]
+        [TestCase(3u, 0x01C00000u, 0x01C00000u, 0u, 1u << 13, Description = "VMUL, underflow")]
+        [TestCase(4u, 0x01C00000u, 0x7EC00000u, 0x7FFFFFFFu, 1u << 14, Description = "VDIV, overflow")]
+        [TestCase(4u, 0x81C00000u, 0x7EC00000u, 0xFFFFFFFFu, 1u << 14, Description = "VDIV, overflow of a negative quotient")]
+        [TestCase(4u, 0x7EC00000u, 0x01C00000u, 0u, 1u << 13, Description = "VDIV, underflow")]
+        [TestCase(4u, 0u, 0x40A00000u, 0x7FFFFFFFu, 1u << 12, Description = "VDIV, 3 divided by zero")]
+        [TestCase(4u, 0u, 0xC0A00000u, 0xFFFFFFFFu, 1u << 12, Description = "VDIV, -3 divided by zero")]
+        [TestCase(4u, 0u, 0u, 0u, 1u << 12, Description = "VDIV, zero divided by zero")]
+        [TestCase(4u, 0x40A00000u, 0u, 0u, 0u, Description = "VDIV, zero divided by 3")]
+        public void ElementOutOfRange(uint function, uint a, uint b, uint expected, uint status)
+        {
+            const uint Errors = (1u << 12) | (1u << 13) | (1u << 14);
+            uint before = F(function switch { 1 => 10, 2 => 6, 3 => 16, _ => 4 });
+            uint after = F(function switch { 1 => 20, 2 => 12, 3 => 64, _ => 4 });
+            uint seen = 0;
+            uint[] result = Run(0xFF4F, function, [VA, 1, VB, 1, VC, 1, 3], [F(2), a, F(4)], [F(8), b, F(16)], 3, inspect: cpu => seen = cpu.Regs.S1 & Errors);
+            Assert.That((result[0].ToString("X8"), result[1].ToString("X8"), result[2].ToString("X8"), seen.ToString("X")),
+                Is.EqualTo((before.ToString("X8"), expected.ToString("X8"), after.ToString("X8"), status.ToString("X"))));
+        }
+
+        /// <summary>
+        /// VDIVS, the scalar divided by each element, when one quotient is out of range or the element is zero.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram (013170B to 013203B). An overflow gives the largest number with the sign of the quotient and bit 14 of status
+        /// register 1, an underflow gives zero and bit 13. A division by zero sets bit 12 and stores zero, also when the scalar is not zero: the word
+        /// that chooses between zero and the largest number (013176B) looks at the element, which is zero here, where VDIV looks at the number that is
+        /// divided (013035B).
+        /// </remarks>
+        /// <param name="scalar">
+        /// The scalar.
+        /// </param>
+        /// <param name="element">
+        /// The middle element.
+        /// </param>
+        /// <param name="expected">
+        /// The middle element of the result.
+        /// </param>
+        /// <param name="status">
+        /// The bit of status register 1.
+        /// </param>
+        [TestCase(0x7EC00000u, 0x01C00000u, 0x7FFFFFFFu, 1u << 14, Description = "overflow")]
+        [TestCase(0xFEC00000u, 0x01C00000u, 0xFFFFFFFFu, 1u << 14, Description = "overflow of a negative quotient")]
+        [TestCase(0x01C00000u, 0x7EC00000u, 0u, 1u << 13, Description = "underflow")]
+        [TestCase(0x40A00000u, 0u, 0u, 1u << 12, Description = "3 divided by zero")]
+        [TestCase(0xC0A00000u, 0u, 0u, 1u << 12, Description = "-3 divided by zero")]
+        [TestCase(0u, 0u, 0u, 1u << 12, Description = "zero divided by zero")]
+        public void ScalarDividedByAnElementOutOfRange(uint scalar, uint element, uint expected, uint status)
+        {
+            const uint Errors = (1u << 12) | (1u << 13) | (1u << 14);
+            uint seen = 0;
+            uint[] result = Run(0xFF4F, 0x1C, [VA, 1, VB, VC, 1, 3], [0x40C00000, element, 0x40C00000], [scalar], 3, inspect: cpu => seen = cpu.Regs.S1 & Errors);
+            Assert.That((result[1].ToString("X8"), seen.ToString("X")), Is.EqualTo((expected.ToString("X8"), status.ToString("X"))));
+            Assert.That(result[0], Is.EqualTo(result[2]), "the elements before and after");
+            Assert.That(result[0], Is.Not.EqualTo(Untouched), "the element before is written");
         }
     }
 }
