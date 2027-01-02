@@ -128,6 +128,22 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             return true;
         }
 
+        /// <summary>
+        /// Takes a drive away, with the disk that is in it: the opposite of <see cref="InstallDrive"/>. A unit that
+        /// reaches no drive gives neither "ready" nor "write protected" in its drive status.
+        /// </summary>
+        /// <param name="drive">
+        /// The drive, 0 to 3.
+        /// </param>
+        public void RemoveDrive(int drive)
+        {
+            if (drive < 0 || drive >= _drives.Length || !_drives[drive].Installed) return;
+            _wake?.Invoke();
+            _drives[drive].EjectMedia();
+            _drives[drive].Uninstall();
+            _diskChange[drive] = true;
+        }
+
         // ── Private methods ──────────────────────────────────────────────────────
 
         // The drive a unit number of a command reaches.

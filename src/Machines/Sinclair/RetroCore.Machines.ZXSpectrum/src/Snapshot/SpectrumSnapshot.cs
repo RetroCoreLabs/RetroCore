@@ -207,6 +207,13 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public int FrameTState { get; set; }
 
         /// <summary>
+        /// Gets or sets the number of disk drives connected to a +3: 1, or 2 with the second drive B:. Only a
+        /// <c>.szx</c> file has a place for it, and it is written there; a file that is read does not change the drives
+        /// of the machine.
+        /// </summary>
+        public int DiskDrives { get; set; } = 1;
+
+        /// <summary>
         /// Gets a value indicating whether the model has the eight banks and the paging port <c>$7FFD</c>: the
         /// ZX Spectrum 128, +2, +2A and +3.
         /// </summary>

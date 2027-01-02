@@ -72,7 +72,8 @@ program that can.
   their own kind of disk file; the one of the +3 starts with the text "MV - CPC" or "EXTENDED CPC DSK".
 - The game starts to load and then stops or starts again: it may have a copy protection that is not built. See
   [what does not work](media.md#what-does-not-work).
-- The line under the menu does not name drive B: put a disk into the second drive and press reset.
+- The line under the menu does not name drive B: the setting "drive-b" is off. Switch it on and start the machine
+  again. See [the second drive](media.md#the-second-drive).
 
 <!--end-->
 ## "Loaded without ..."

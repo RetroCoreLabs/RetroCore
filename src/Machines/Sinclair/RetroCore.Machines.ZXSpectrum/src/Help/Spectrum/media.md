@@ -67,14 +67,24 @@ machine.unmount disk
 
 ### The second drive
 
-Drive B: is the extra drive that is plugged into the socket at the back of the +3:
+Drive B: is an extra drive that is plugged into the socket at the back of the +3. A +3 out of its box has none. Switch
+the setting "drive-b" on in the settings of the machine, or start the machine with it:
+
+```
+machine.start zxspectrumplus3 --args "--drive-b=true"
+```
+
+The +3 looks for the second drive when it is switched on, so the setting needs a new start. The line under the menu then
+says "Drives A:, B: and M: available.", and the "Disks" window has a row for drive B:. A disk can be put in at any time:
 
 ```
 machine.mount disk "data.dsk" --unit 1
 ```
 
-The drive is plugged in when the first disk is put into it. The +3 looks for a second drive when it starts and at a
-reset: after the first disk, press reset. The line under the menu then says "Drives A:, B: and M: available."
+In +3 BASIC: `cat "b:"`, `load "b:name"`, `save "b:name"`.
+
+Without the setting the +3 uses its one drive for B: as well: `cat "b:"` gives "Please put the disk for B: into the
+drive then press any key". Put the other disk into drive A: and press a key.
 
 ### What does not work
 

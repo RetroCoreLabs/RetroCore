@@ -441,6 +441,16 @@ namespace RetroCore.Chips.Nec.Tests
 
             fdc.EjectDisk(0);
             Assert.That(DriveStatus(fdc, 0) & 0x60, Is.EqualTo(0x40), "empty again");
+
+            // A second drive is put in and taken away again, with its disk.
+            fdc.InstallDrive(1, 42, 1);
+            Assert.That(DriveStatus(fdc, 1) & 0x60, Is.EqualTo(0x40), "an empty drive on unit 1");
+            Assert.That(fdc.InsertTrackDisk(1, MemoryDisk.Formatted(1, 9, 2)), Is.True);
+            Assert.That(DriveStatus(fdc, 1) & 0x60, Is.EqualTo(0x20));
+            fdc.RemoveDrive(1);
+            Assert.That(DriveStatus(fdc, 1) & 0x60, Is.EqualTo(0x00), "no drive on unit 1 again");
+            Assert.That(fdc.IsDriveReady(1), Is.False);
+            Assert.That(fdc.InsertTrackDisk(1, disk), Is.False);
         }
 
         /// <summary>

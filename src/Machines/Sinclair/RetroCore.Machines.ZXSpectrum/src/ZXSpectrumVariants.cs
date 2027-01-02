@@ -209,8 +209,8 @@ namespace RetroCore.Machines.ZXSpectrum
         YFactor = 3,
         Tags = new[] { "micro", "z80", "home-computer", "british", "sinclair", "amstrad", "128k" })]
     // The +2A and the +3 have the same ROMs. Two versions are known, 4.0 and 4.1 (the number is in the text of the
-    // self-test program in ROM 0). The +2A looks for 4.1 first and the +3 for 4.0 first: those are the versions the
-    // site the files came from found in machines of each kind. The MD5 sums are read from the files themselves.
+    // self-test program in ROM 0). Both machines take 4.1 when it is there and 4.0 only when 4.1 is missing. The MD5
+    // sums are read from the files themselves.
     [MachineRom("system48", Required = false,
         Description = "ZX Spectrum 48K BASIC ROM (16 KB). Stands in for a missing +2A ROM; the +2A then does not reach its menu.",
         Files = new[] { "48.rom", "48k.rom", "spectrum.rom", "48-english.rom" },
@@ -267,7 +267,7 @@ namespace RetroCore.Machines.ZXSpectrum
         DisplayName = "ZX Spectrum +3",
         FolderName = "ZXSpectrum",
         WindowTitle = "ZX Spectrum +3 Emulator",
-        Description = "Sinclair ZX Spectrum +3 (1987), made by Amstrad: 128 KB, four ROMs with +3DOS, a 3 inch disk drive (.dsk files), the memory maps of RAM only and two joystick sockets. Needs the four ROM files plus3-40-0.rom to plus3-40-3.rom (or plus3-41-0.rom to plus3-41-3.rom) in the ROMs folder to start in its menu.",
+        Description = "Sinclair ZX Spectrum +3 (1987), made by Amstrad: 128 KB, four ROMs with +3DOS, a 3 inch disk drive (.dsk files), the memory maps of RAM only and two joystick sockets. Needs the four ROM files plus3-41-0.rom to plus3-41-3.rom (or plus3-40-0.rom to plus3-40-3.rom) in the ROMs folder to start in its menu.",
         Family = "Z80",
         Vendor = "Sinclair Research",
         ScreenWidth = 296,
@@ -282,29 +282,33 @@ namespace RetroCore.Machines.ZXSpectrum
         Sizes = new[] { 0x4000 },
         Md5 = new[] { "4c42a2f075212361c3117015b107ff68" })]
     [MachineRom("editorplus3", Required = false,
-        Description = "ZX Spectrum +3 ROM 0: the editor, the menu and the self-test program (16 KB). Version 4.0 or 4.1; all four files must be of one version.",
-        Files = new[] { "plus3-40-0.rom", "plus3-41-0.rom" },
+        Description = "ZX Spectrum +3 ROM 0: the editor, the menu and the self-test program (16 KB). Version 4.1 or 4.0; all four files must be of one version.",
+        Files = new[] { "plus3-41-0.rom", "plus3-40-0.rom" },
         Sizes = new[] { 0x4000 },
-        Md5 = new[] { "9833b8b73384dd5fa3678377ff00a2bb", "dae4f68d3c2000a6ad6b5c4199448015" })]
+        Md5 = new[] { "dae4f68d3c2000a6ad6b5c4199448015", "9833b8b73384dd5fa3678377ff00a2bb" })]
     [MachineRom("syntaxplus3", Required = false,
-        Description = "ZX Spectrum +3 ROM 1: the syntax checker of +3 BASIC (16 KB). Version 4.0 or 4.1; all four files must be of one version.",
-        Files = new[] { "plus3-40-1.rom", "plus3-41-1.rom" },
+        Description = "ZX Spectrum +3 ROM 1: the syntax checker of +3 BASIC (16 KB). Version 4.1 or 4.0; all four files must be of one version.",
+        Files = new[] { "plus3-41-1.rom", "plus3-40-1.rom" },
         Sizes = new[] { 0x4000 },
-        Md5 = new[] { "0f711ceb5ab801b4701989982e0f334c", "2869753363029625e9c3068f8451731c" })]
+        Md5 = new[] { "2869753363029625e9c3068f8451731c", "0f711ceb5ab801b4701989982e0f334c" })]
     [MachineRom("dosplus3", Required = false,
-        Description = "ZX Spectrum +3 ROM 2: +3DOS, the disk operating system (16 KB). Version 4.0 or 4.1; all four files must be of one version.",
-        Files = new[] { "plus3-40-2.rom", "plus3-41-2.rom" },
+        Description = "ZX Spectrum +3 ROM 2: +3DOS, the disk operating system (16 KB). Version 4.1 or 4.0; all four files must be of one version.",
+        Files = new[] { "plus3-41-2.rom", "plus3-40-2.rom" },
         Sizes = new[] { 0x4000 },
-        Md5 = new[] { "3b6dd659d5e4ec97f0e2f7878152c987", "ba2c346195c3b337f4dec0f40d23b200" })]
+        Md5 = new[] { "ba2c346195c3b337f4dec0f40d23b200", "3b6dd659d5e4ec97f0e2f7878152c987" })]
     [MachineRom("basicplus3", Required = false,
-        Description = "ZX Spectrum +3 ROM 3: 48 BASIC (16 KB). Version 4.0 or 4.1; all four files must be of one version.",
-        Files = new[] { "plus3-40-3.rom", "plus3-41-3.rom" },
+        Description = "ZX Spectrum +3 ROM 3: 48 BASIC (16 KB). Version 4.1 or 4.0; all four files must be of one version.",
+        Files = new[] { "plus3-41-3.rom", "plus3-40-3.rom" },
         Sizes = new[] { 0x4000 },
-        Md5 = new[] { "a148bcc575e51389e84fdf5d555c3196", "ef7bf942a1c1f9ed5d583d0a49e26db7" })]
+        Md5 = new[] { "ef7bf942a1c1f9ed5d583d0a49e26db7", "a148bcc575e51389e84fdf5d555c3196" })]
     // The two joystick sockets are in the case, as on the +2 ("ZX Spectrum +3" manual, chapter 10).
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = "joystick", Default = "sinclair",
         Values = JoystickOptionValues, ValueLabels = OwnSocketsJoystickOptionLabels, ValueDescriptions = ZXSpectrumPlus2Machine.Plus2JoystickOptionDescriptions,
         Description = "The joysticks of the computer: its own two sockets, or an interface plugged in instead. It can be changed while the computer runs.")]
+    // The second drive is the Amstrad FD-1 on the socket at the back ("ZX Spectrum +3" manual, chapter 10). A +3 out of
+    // its box has none. +3DOS looks for it when the machine is switched on, so the setting asks for a new start.
+    [MachineOption(Tab = MachineOptionTab.Media, Name = SecondDriveOption, Kind = MachineOptionKind.Bool, Default = "false", RequiresReset = true,
+        Description = "The second disk drive, B:, plugged into the socket at the back. The computer looks for it when it is switched on.")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "3 inch disks as .dsk files")]
     [MachineHelp("Spectrum")]
     public sealed class ZXSpectrumPlus3Machine : ZXSpectrumMachine

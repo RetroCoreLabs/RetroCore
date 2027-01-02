@@ -12,8 +12,10 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.ZXSpectrum.Rom;
+using RetroCore.Machines.ZXSpectrum.Snapshot;
 
 namespace RetroCore.Machines.ZXSpectrum.Tests
 {
@@ -25,7 +27,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
     [TestFixture]
     public sealed class ZXSpectrumPlus3DiskTests
     {
-        private const string NoRoms = "The four ROM files of the +3 (plus3-40-0.rom to plus3-40-3.rom, or plus3-41-0.rom to plus3-41-3.rom) are not in the ROM folder of the ZX Spectrum.";
+        private const string NoRoms = "The four ROM files of the +3 (plus3-41-0.rom to plus3-41-3.rom, or plus3-40-0.rom to plus3-40-3.rom) are not in the ROM folder of the ZX Spectrum.";
 
         private const ushort StatusPort = 0x2FFD;
         private const ushort DataPort = 0x3FFD;
@@ -246,9 +248,10 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
-        /// The two drives are a storage slot of the machine, so the Storage window, a dropped file and the command
-        /// <c>machine.mount</c> reach them: disks, two units, files ending in <c>.dsk</c>. A file that is not a
-        /// <c>.dsk</c> image of the two forms is named as a problem and is not taken.
+        /// The drives are a storage slot of the machine, so the Storage window, a dropped file and the command
+        /// <c>machine.mount</c> reach them: disks, files ending in <c>.dsk</c>, one unit for drive A: and a second one
+        /// for drive B: only with the setting <c>drive-b</c>. A file that is not a <c>.dsk</c> image of the two forms
+        /// is named as a problem and is not taken.
         /// </summary>
         [Test]
         public void TheDrives_AreAStorageSlot()
@@ -258,10 +261,16 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That(found, Is.Not.Null);
             StorageSlotDescriptor slot = found!.Value;
             Assert.That(slot.MediaCategory, Is.EqualTo(MachineMediaType.Disks));
-            Assert.That(slot.MaxUnits, Is.EqualTo(2));
+            Assert.That(slot.MaxUnits, Is.EqualTo(1), "a +3 out of its box has drive A: alone");
             Assert.That(slot.FileExtensions, Is.EqualTo(new[] { ".dsk" }));
             Assert.That(slot.LabelForUnit(0), Does.Contain("A:"));
-            Assert.That(slot.LabelForUnit(1), Does.Contain("B:"));
+
+            ZXSpectrumMachine two = new ZXSpectrumMachine("+3");
+            two.ConfigureFromArgs(new[] { "--drive-b=true" });
+            StorageSlotDescriptor both = SlotOf(two, ZXSpectrumMachine.DiskSlotId)!.Value;
+            Assert.That(both.MaxUnits, Is.EqualTo(2));
+            Assert.That(both.LabelForUnit(0), Does.Contain("A:"));
+            Assert.That(both.LabelForUnit(1), Does.Contain("B:"));
 
             string good = Path.Combine(_folder, "good.dsk");
             File.WriteAllBytes(good, CpcDiskImage.NewUnformatted(40, 1, 9, 2, extended: false));
@@ -292,27 +301,95 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
-        /// Drive B: is the second drive on the socket at the back. With nothing put into it the controller sees no
-        /// drive there (neither "ready" nor "write protected"); it is connected when the first disk is put into it.
+        /// Drive B: is the second drive on the socket at the back, and it is there only with the setting
+        /// <c>drive-b</c>. Without it the controller sees no drive on unit 1 (neither "ready" nor "write protected")
+        /// and no disk goes in. With it the empty drive shows "write protected", which is how the ROM finds it, and a
+        /// disk put in is ready at once. The setting taken back takes the drive away with its disk.
         /// </summary>
         [Test]
-        public void DriveB_IsConnectedWhenADiskIsPutIntoIt()
+        public void TheSecondDrive_IsThereWithTheSetting()
         {
-            ZXSpectrumMachine m = new ZXSpectrumMachine("+3");
-            Plus3Fdc.Start(m);
-            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x00), "no drive B:");
-
             string path = Path.Combine(_folder, "b.dsk");
             File.WriteAllBytes(path, Plus3TestDisks.WithAnErrorAndAnEmptyTrack(extended: true));
-            Assert.That(m.MountDiskFile(1, path), Is.True);
-            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x20), "drive B: with a disk");
 
+            ZXSpectrumMachine m = new ZXSpectrumMachine("+3");
+            Plus3Fdc.Start(m);
+            Assert.That(m.HasSecondDrive, Is.False);
+            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x00), "no drive B:");
+            Assert.That(m.MountDiskFile(1, path), Is.False, "no disk into a drive that is not there");
+            Assert.That(m.MountFile(ZXSpectrumMachine.DiskSlotId, 1, path, false), Is.False);
+            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x00), "still no drive B:");
+
+            m.ConfigureFromArgs(new[] { "--drive-b=true" });
+            Assert.That(m.HasSecondDrive, Is.True);
+            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x40), "drive B: is there and empty");
+
+            Assert.That(m.MountFile(ZXSpectrumMachine.DiskSlotId, 1, path, false), Is.True);
+            Assert.That(m.IsMounted(ZXSpectrumMachine.DiskSlotId, 1), Is.True);
+            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x20), "drive B: with a disk");
             Plus3Fdc.Answer read = Plus3Fdc.Command(m, null, 0x46, 0x01, 0, 0, 2, 2, 2, 0x2A, 0xFF);
             Assert.That(read.Data.Count, Is.EqualTo(512));
             Assert.That(read.Data[0], Is.EqualTo(0x02));
 
             m.EjectDisk(1);
-            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x40), "drive B: is there and empty");
+            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x40), "empty again");
+
+            // The setting taken back: the drive goes, and the disk in it is let go.
+            Assert.That(m.MountDiskFile(1, path), Is.True);
+            m.ConfigureFromArgs(new[] { "--drive-b=false" });
+            Assert.That(m.HasSecondDrive, Is.False);
+            Assert.That(Plus3Fdc.Command(m, null, 0x04, 0x01).Result[0] & 0x60, Is.EqualTo(0x00), "no drive B: again");
+            Assert.That(SlotOf(m, ZXSpectrumMachine.DiskSlotId)!.Value.MaxUnits, Is.EqualTo(1));
+            File.Delete(path);
+
+            Assert.That(() => m.ConfigureFromArgs(new[] { "--drive-b=perhaps" }), Throws.ArgumentException);
+        }
+
+        /// <summary>
+        /// The setting is one of the +3 alone: a yes or no on the page of the disks, off as the machine comes out of
+        /// its box, and asking for a new start because +3DOS looks for the drive when the machine is switched on. On
+        /// a machine without a disk controller the switch does nothing.
+        /// </summary>
+        [Test]
+        public void TheSecondDriveSetting_IsDeclaredOnThePlus3Alone()
+        {
+            MachineOptionAttribute? option = OptionOf(typeof(ZXSpectrumPlus3Machine), ZXSpectrumMachine.SecondDriveOption);
+            Assert.That(option, Is.Not.Null);
+            Assert.That(option!.Kind, Is.EqualTo(MachineOptionKind.Bool));
+            Assert.That(option.Default, Is.EqualTo("false"));
+            Assert.That(option.RequiresReset, Is.True);
+            Assert.That(option.Tab, Is.EqualTo(MachineOptionTab.Media));
+            Assert.That(OptionOf(typeof(ZXSpectrumPlus2AMachine), ZXSpectrumMachine.SecondDriveOption), Is.Null);
+
+            ZXSpectrumMachine plus2a = new ZXSpectrumMachine("+2a");
+            plus2a.ConfigureFromArgs(new[] { "--drive-b=true" });
+            Assert.That(plus2a.HasSecondDrive, Is.False);
+        }
+
+        /// <summary>
+        /// A <c>.szx</c> file of a +3 says how many drives are connected: 1, or 2 with the setting (ZXSTPLUS3,
+        /// "chNumDrives The number of drives connected. Either 1 or 2").
+        /// </summary>
+        /// <param name="secondDrive">
+        /// Whether the setting is on.
+        /// </param>
+        /// <param name="drives">
+        /// The number the file must have.
+        /// </param>
+        [TestCase(false, 1)]
+        [TestCase(true, 2)]
+        public void ASzxFile_SaysOneDriveOrTwo(bool secondDrive, int drives)
+        {
+            ZXSpectrumMachine m = new ZXSpectrumMachine("+3");
+            if (secondDrive) m.ConfigureFromArgs(new[] { "--drive-b=true" });
+
+            SpectrumSnapshot state = m.CaptureState();
+            Assert.That(state.DiskDrives, Is.EqualTo(drives));
+            byte[] file = SzxFile.Write(state);
+
+            int block = IndexOf(file, "+3\0\0");
+            Assert.That(block, Is.GreaterThan(0), "the block +3");
+            Assert.That(file[block + 8], Is.EqualTo(drives), "chNumDrives");
         }
 
         /// <summary>
@@ -447,29 +524,58 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
-        /// +3DOS finds the second drive at a reset once a disk has been put into it: the line under the menu then names
-        /// drive B:.
+        /// With the setting <c>drive-b</c> +3DOS finds the second drive when the machine starts, with no disk in it:
+        /// the line under the menu names drive B:. A disk put into it afterwards is used without a reset: +3 BASIC
+        /// formats it, saves a program on it, and <c>CAT "B:"</c> lists the file.
         /// </summary>
         [Test]
-        [Timeout(600_000)]
-        public void WithItsRoms_Plus3DosFindsDriveB_AfterADiskWasPutIntoIt()
+        [Timeout(900_000)]
+        public void WithItsRoms_TheSecondDrive_IsFoundAndUsedWithoutAReset()
         {
             if (!ZXSpectrumRoms.HasPlus3Roms) Assert.Ignore(NoRoms);
 
             ZXSpectrumMachine m = new ZXSpectrumMachine("+3");
-            ResetToTheMenu(m);
-            Assert.That(ScreenText(m), Does.Contain("Drives A: and M: available."));
+            m.ConfigureFromArgs(new[] { "--drive-b=true" });
+            GoToPlus3Basic(m, "Drives A:, B: and M: available.");
 
             string path = Path.Combine(_folder, "b.dsk");
             File.WriteAllBytes(path, CpcDiskImage.NewUnformatted(40, 1, 9, 2, extended: false));
             Assert.That(m.MountDiskFile(1, path), Is.True);
-            ResetToTheMenu(m);
-            Assert.That(ScreenText(m), Does.Contain("Drives A:, B: and M: available."));
 
-            // The drive stays plugged in when the disk is taken out.
+            Plus3TestKeys.TypeLine(m, "format \"b:\"");
+            Assert.That(WaitForScreen(m, "0 OK"), Is.True, "FORMAT ends with 0 OK:\n" + Screen(m));
+            ZXTestKeys.Key(m, HostKey.Return, sym: false);
+            Plus3TestKeys.TypeLine(m, "10 rem second");
+            Plus3TestKeys.TypeLine(m, "save \"b:test\"");
+            Assert.That(WaitForScreen(m, "0 OK"), Is.True, "SAVE ends with 0 OK:\n" + Screen(m));
+            ZXTestKeys.Key(m, HostKey.Return, sym: false);
+            Plus3TestKeys.TypeLine(m, "cat \"b:\"");
+            Assert.That(WaitForScreen(m, "0 OK"), Is.True, "CAT ends with 0 OK:\n" + Screen(m));
+            TestContext.Out.WriteLine(Screen(m));
+            Assert.That(ScreenText(m), Does.Contain("TEST"));
+            Assert.That(ScreenText(m), Does.Contain("K free"));
+
+            // The file of drive B: holds it; drive A: was empty all the time.
             m.EjectDisk(1);
-            ResetToTheMenu(m);
-            Assert.That(ScreenText(m), Does.Contain("Drives A:, B: and M: available."));
+            Assert.That(IndexOf(File.ReadAllBytes(path), "TEST       "), Is.GreaterThan(0), "the name in the directory of the disk in B:");
+        }
+
+        /// <summary>
+        /// Without the setting +3DOS finds one drive, and says what it does with drive B: in its own words: "Please put
+        /// the disk for B: into the drive then press any key" (read from the screen with the ROMs in this machine).
+        /// </summary>
+        [Test]
+        [Timeout(900_000)]
+        public void WithItsRoms_WithoutTheSecondDrive_Plus3DosSaysSo()
+        {
+            if (!ZXSpectrumRoms.HasPlus3Roms) Assert.Ignore(NoRoms);
+
+            ZXSpectrumMachine m = new ZXSpectrumMachine("+3");
+            GoToPlus3Basic(m, "Drives A: and M: available.");
+
+            // With one drive +3DOS puts B: on the drive in the case and asks for the other disk.
+            Plus3TestKeys.TypeLine(m, "cat \"b:\"");
+            Assert.That(WaitForScreen(m, "Please put the disk for B: into the drive then press any key"), Is.True, "what +3DOS says:\n" + Screen(m));
         }
 
         // ── Private methods ──────────────────────────────────────────────────────
@@ -486,10 +592,12 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             ZXTestKeys.RunFrames(m, 10);
         }
 
-        // From a reset to the editor of +3 BASIC: the second line of the menu (cursor down is CAPS SHIFT and 6).
-        private static void GoToPlus3Basic(ZXSpectrumMachine m)
+        // From a reset to the editor of +3 BASIC: the second line of the menu (cursor down is CAPS SHIFT and 6). When a
+        // text is given, the line under the menu must have it.
+        private static void GoToPlus3Basic(ZXSpectrumMachine m, string? menuLine = null)
         {
             ResetToTheMenu(m);
+            if (menuLine != null) Assert.That(ScreenText(m), Does.Contain(menuLine));
             ZXTestKeys.CapsKey(m, HostKey.D6);
             ZXTestKeys.Key(m, HostKey.Return, sym: false);
 
@@ -535,6 +643,17 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             for (int i = 0; i < slots.Count; i++)
             {
                 if (slots[i].SlotId == id) return slots[i];
+            }
+            return null;
+        }
+
+        // The setting of a machine class with a name, as the host reads it; null when the class has none.
+        private static MachineOptionAttribute? OptionOf(Type machine, string name)
+        {
+            IReadOnlyList<MachineOptionAttribute> options = MachineOptionParser.GetOptionAttributes(machine);
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (options[i].Name == name) return options[i];
             }
             return null;
         }

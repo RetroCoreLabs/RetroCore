@@ -140,14 +140,14 @@ granted permission to redistribute them freely for emulator use.
 | `basic128` | `128-1.rom` | 128 (ROM 1, 48-BASIC) | 16 KiB | `6e09e5d3c4aef166601669feaaadc01c` |
 | `editorplus2` | `plus2-0.rom` | +2 (ROM 0, editor/menu) | 16 KiB | `4ed7af4636308b8a48d7a35e6c5b546b` |
 | `basicplus2` | `plus2-1.rom` | +2 (ROM 1, 48-BASIC) | 16 KiB | `b3db95931cc844efaeb82db9c171b9f3` |
-| `editorplus2a`, `editorplus3` | `plus3-40-0.rom` or `plus3-41-0.rom` | +2A, +3 (ROM 0, editor/menu) | 16 KiB | `9833b8b73384dd5fa3678377ff00a2bb` (4.0), `dae4f68d3c2000a6ad6b5c4199448015` (4.1) |
-| `syntaxplus2a`, `syntaxplus3` | `plus3-40-1.rom` or `plus3-41-1.rom` | +2A, +3 (ROM 1, syntax checker) | 16 KiB | `0f711ceb5ab801b4701989982e0f334c` (4.0), `2869753363029625e9c3068f8451731c` (4.1) |
-| `dosplus2a`, `dosplus3` | `plus3-40-2.rom` or `plus3-41-2.rom` | +2A, +3 (ROM 2, +3DOS) | 16 KiB | `3b6dd659d5e4ec97f0e2f7878152c987` (4.0), `ba2c346195c3b337f4dec0f40d23b200` (4.1) |
-| `basicplus2a`, `basicplus3` | `plus3-40-3.rom` or `plus3-41-3.rom` | +2A, +3 (ROM 3, 48-BASIC) | 16 KiB | `a148bcc575e51389e84fdf5d555c3196` (4.0), `ef7bf942a1c1f9ed5d583d0a49e26db7` (4.1) |
+| `editorplus2a`, `editorplus3` | `plus3-41-0.rom` or `plus3-40-0.rom` | +2A, +3 (ROM 0, editor/menu) | 16 KiB | `9833b8b73384dd5fa3678377ff00a2bb` (4.0), `dae4f68d3c2000a6ad6b5c4199448015` (4.1) |
+| `syntaxplus2a`, `syntaxplus3` | `plus3-41-1.rom` or `plus3-40-1.rom` | +2A, +3 (ROM 1, syntax checker) | 16 KiB | `0f711ceb5ab801b4701989982e0f334c` (4.0), `2869753363029625e9c3068f8451731c` (4.1) |
+| `dosplus2a`, `dosplus3` | `plus3-41-2.rom` or `plus3-40-2.rom` | +2A, +3 (ROM 2, +3DOS) | 16 KiB | `3b6dd659d5e4ec97f0e2f7878152c987` (4.0), `ba2c346195c3b337f4dec0f40d23b200` (4.1) |
+| `basicplus2a`, `basicplus3` | `plus3-41-3.rom` or `plus3-40-3.rom` | +2A, +3 (ROM 3, 48-BASIC) | 16 KiB | `a148bcc575e51389e84fdf5d555c3196` (4.0), `ef7bf942a1c1f9ed5d583d0a49e26db7` (4.1) |
 
 The **+2A and the +3 use the same four ROMs**, each the quarter of a 64 KB set. Two versions are known, 4.0 and 4.1
-(the number is in the text of the self-test program in ROM 0). The +3 takes 4.0 first and the +2A takes 4.1 first; either
-takes the other version when its own is not there. All four files must be of one version.
+(the number is in the text of the self-test program in ROM 0). Both machines take 4.1 when it is there, and 4.0 only when
+4.1 is missing. All four files must be of one version.
 
 The **+2 needs its own `plus2-0.rom` and `plus2-1.rom`**: the first and the second half of its 32 KB ROM chip. Without
 them it falls back to the 48K image, as the 128 does. The sums are those of the English +2.
@@ -184,9 +184,11 @@ but retain that copyright".
 
 The ZX Spectrum +3 has the NEC uPD765A disk controller (`UPD765FDC` of `RetroCore.Chips.Nec`) at the ports `$2FFD` and
 `$3FFD` (`SpectrumPlus3DiskPort`), run by the scheduler at 1 MHz, with every byte moved by the processor through the data
-register. Bit 3 of port `$1FFD` is the motor. The two drives are the storage slot `disk`: unit 0 is the built-in drive A:,
-unit 1 is the second drive B:, which is connected when the first disk is put into it (+3DOS looks for it at power-on and
-at a reset). Each drive has one head.
+register. Bit 3 of port `$1FFD` is the motor. The drives are the storage slot `disk`: unit 0 is the built-in drive A:.
+The setting `drive-b` (off as the +3 comes out of its box; `--drive-b=true`) plugs the second drive B: into the socket at
+the back, as unit 1 of the slot. +3DOS looks for the second drive at power-on and at a reset, so the setting asks for a
+new start; a disk put into B: afterwards is seen at once. Without the setting the slot has one unit, and +3DOS puts B: on
+the built-in drive: it asks for "the disk for B:" to be put into it. Each drive has one head.
 
 A disk is a `.dsk` file in one of its two forms, read by `CpcDiskImage` of `RetroCore.Machines.Base`:
 
@@ -234,8 +236,8 @@ of a 16K loads on every model. A file of a 16K, 48K, 128 or +2 loads on the +2A 
 that bit 4 of `$7FFD` picks between +3DOS and the 48 BASIC ROM. The disk controller of the +3 is in no saved game.
 
 The model in the file: `.szx` has the machine numbers 0 (16K), 1 (48K), 2 (128), 3 (+2), 4 (+2A) and 5 (+3), with port
-`$1FFD` in the block SPCR; a file of a +3 also gets the block `+3` (one drive, the motor bit), and the blocks `DSK` that
-name disk files are neither written nor read. `.z80` is written with
+`$1FFD` in the block SPCR; a file of a +3 also gets the block `+3` (one drive, or two with the setting `drive-b`; the
+motor bit), and the blocks `DSK` that name disk files are neither written nor read. `.z80` is written with
 hardware 0 (48K), 4 (128) or 7 (+3), and with bit 7 of byte 37 for the 16K, the +2 and the +2A ("any 48K machine becomes a
 16K machine, any 128K machines becomes a +2 and any +3 machine becomes a +2A"); hardware 12 (+2), 13 (+2A) and 8 (+3) are
 read too. A `.z80` of a +2A or a +3 has the second header of 55 bytes, whose last byte is port `$1FFD`; one with a shorter

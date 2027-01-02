@@ -17,7 +17,8 @@ each. Without them it starts as a 48K machine. The files of the ZX Spectrum 128 
 <!--only: zxspectrumplus2a, zxspectrumplus3-->
 This machine needs its own four files, 16384 bytes each: `plus3-41-0.rom`, `plus3-41-1.rom`, `plus3-41-2.rom` and
 `plus3-41-3.rom` (version 4.1), or `plus3-40-0.rom` to `plus3-40-3.rom` (version 4.0). The +2A and the +3 use the same
-files. All four must be of one version. Without them the machine does not reach its menu.
+files. All four must be of one version; when both versions are in the folder, 4.1 is used. Without them the machine
+does not reach its menu.
 <!--end-->
 <!--only: zxspectrum16k-->
 This machine uses `48.rom`, the same file as the 48K: the ROM finds out by itself how much memory there is.
