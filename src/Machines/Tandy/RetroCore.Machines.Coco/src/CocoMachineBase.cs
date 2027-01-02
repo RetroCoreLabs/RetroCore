@@ -8,6 +8,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
@@ -35,6 +36,10 @@ namespace RetroCore.Machines.Coco
     /// keeps the PIAs, cassette, sound and cartridge slot. The common pieces are
     /// pulled up here as the family grows (Phase 1+).
     /// </remarks>
+    // Quick load for .cas tapes. OFF by default: the tape then loads at real speed through the ROM's own routines.
+    // [MachineOption] is inherited, so the three models carry it.
+    [MachineOption(Tab = MachineOptionTab.Media, Name = CasRomQuickLoader.OptionName, Kind = MachineOptionKind.Bool, Default = "false",
+        Description = CasRomQuickLoader.OptionDescription)]
     public abstract class CocoMachineBase : MachineBase, ITapeDeckMachine
     {
         private const string TapeSlot = "tape";
@@ -49,8 +54,30 @@ namespace RetroCore.Machines.Coco
         private readonly CasTape _tape;
         private readonly CasTapeRecorder _tapeRecorder;
 
+        // Quick load (the "quick-load" machine option).
+        private readonly CasRomQuickLoader _quickLoader;
+        private bool _quickLoad;
+
         /// <summary>The cassette recorder.</summary>
         public CasTape Cassette => _tape;
+
+        /// <summary>
+        /// Quick load for <c>.cas</c> tapes (the <c>quick-load</c> machine option). Off by default.
+        /// </summary>
+        /// <remarks>
+        /// When on, each time the CPU reaches one of Color BASIC's tape read routines, <see cref="CasRomQuickLoader"/>
+        /// does the routine in one step, without spending its cycles. When off, the ROM runs the routine itself.
+        /// </remarks>
+        public bool QuickLoad
+        {
+            get => _quickLoad;
+            set => _quickLoad = value;
+        }
+
+        /// <summary>
+        /// The quick loader: which of the ROM's tape routines it does in one step.
+        /// </summary>
+        public CasRomQuickLoader QuickLoader => _quickLoader;
 
         /// <summary>The disk interface at $FF40-$FF4B. On the CoCo 1 and 2 it is there once a disk was put in.</summary>
         public CocoDiskController Fdc { get; }
@@ -75,6 +102,7 @@ namespace RetroCore.Machines.Coco
             ModelConfig = modelConfig;
             _tape = new CasTape(modelConfig.CpuClockHz);
             _tapeRecorder = new CasTapeRecorder(_tape, modelConfig.CpuClockHz);
+            _quickLoader = new CasRomQuickLoader(_tape, bus, cpu);
             Fdc = new CocoDiskController();
         }
 
@@ -146,6 +174,89 @@ namespace RetroCore.Machines.Coco
         /// <inheritdoc/>
         public ITapeDeck? GetTapeDeck(string slotId, int unit)
             => unit == 0 && string.Equals(slotId, TapeSlot, StringComparison.OrdinalIgnoreCase) ? _tape : null;
+
+        // ─── Quick load ─────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Reads the <c>--quick-load=true|false</c> switch.
+        /// </summary>
+        /// <param name="args">
+        /// The option switches.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// The value is neither true nor false.
+        /// </exception>
+        protected void ApplyQuickLoadOption(string[] args) => _quickLoad = CasRomQuickLoader.ParseQuickLoad(args, _quickLoad);
+
+        /// <summary>
+        /// Tells the quick loader which ROM holds Color BASIC. A ROM whose tape routines are not the known ones gets
+        /// no quick load and a line in the log.
+        /// </summary>
+        /// <param name="rom">
+        /// The ROM that holds Color BASIC at $A000.
+        /// </param>
+        /// <param name="romBase">
+        /// The CPU address of the first byte of <paramref name="rom"/>.
+        /// </param>
+        /// <param name="mayRunFromRam">
+        /// True when the machine can put RAM where the ROM is: the bytes of a routine are then compared with memory
+        /// each time before it is stepped over.
+        /// </param>
+        protected void SetQuickLoadRom(byte[] rom, int romBase, bool mayRunFromRam)
+        {
+            CasRomRoutines? routines = CasRomRoutines.ForColorBasic(rom, romBase);
+            if (routines == null)
+            {
+                CasRomQuickLoader.LogUnknownRom(ModelConfig.DisplayName + ", Color BASIC ROM");
+            }
+
+            _quickLoader.Routines = routines;
+            _quickLoader.CheckMemory = mayRunFromRam;
+        }
+
+        /// <summary>
+        /// The test for the run loop: does the ROM tape routine the CPU stands at, in place of one instruction, when
+        /// quick load is on.
+        /// </summary>
+        /// <returns>
+        /// True when a routine was done; false when the CPU must run its instruction.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        protected bool TryQuickLoad()
+            => _quickLoad && _quickLoader.IsNearEntry(Cpu6809.Registers.State.PC) && QuickLoadStep();
+
+        // Hands the MC6809 registers to the quick loader and takes them back. Not while a device holds the CPU's
+        // HALT line: the CPU runs nothing then.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool QuickLoadStep()
+        {
+            if (Cpu6809.HaltLine)
+            {
+                return false;
+            }
+
+            MC6809Registers regs = Cpu6809.Registers;
+            CasRomCpu state;
+            state.PC = (ushort)regs.PC;
+            state.S = regs.S;
+            state.X = regs.X;
+            state.A = regs.A;
+            state.B = regs.B;
+            state.DP = regs.DP;
+            state.CC = regs.CalculateFlagsToByte();
+            if (!_quickLoader.TryRun(ref state))
+            {
+                return false;
+            }
+
+            regs.PC = state.PC;
+            regs.S = state.S;
+            regs.X = state.X;
+            regs.A = state.A;
+            regs.B = state.B;
+            regs.SetFlagsFromByte(state.CC);
+            return true;
+        }
 
         // ─── Disk interface ─────────────────────────────────────────────────
 

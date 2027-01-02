@@ -13,7 +13,20 @@ Put your files in these folders of the RetroCore data folder.
 1. Press "Disks", then "Mount..." in the tape row. In the console: `machine.mount tape "game.cas"`.
 2. Type `CLOAD` and `RUN` for a BASIC program, `CLOADM` and `EXEC` for a machine code program.
 
-The tape runs at the speed of the real one: a game takes some minutes. The option `quick-load` makes it faster.
+The tape runs at the speed of the real one: a game takes some minutes.
+
+### Quick load
+
+The setting **quick-load** (tab "Media", off by default) makes a tape load far faster. The ROM's waiting for the tape
+motor, its search for the leader and its reading of bits and bytes are done in one step each. The program still gets
+every byte from the tape signal, so what is loaded is the same. A program with its own tape routines loads at real
+speed. The setting can be changed while a tape loads.
+
+```
+machine.start dragon32 --args "--quick-load=true"
+```
+
+A program of 16 KB loads in 86 seconds of Dragon time without quick load and in 1 second with it.
 
 ### The keys of the recorder
 

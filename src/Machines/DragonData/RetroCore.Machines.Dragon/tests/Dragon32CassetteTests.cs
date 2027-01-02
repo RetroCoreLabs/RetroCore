@@ -8,7 +8,6 @@
 using System;
 using System.IO;
 using RetroCore.Machines.Base.Cassette;
-using RetroCore.Machines.Dragon.Cassette;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Dragon.Tests

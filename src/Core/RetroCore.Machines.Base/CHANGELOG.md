@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - quick load of tapes through the BASIC ROM, for the Dragon and the Color Computer (2027-01-02)
+- `CasRomQuickLoader` does four tape routines of the BASIC ROM in one step each: the read of a bit, the read of a byte,
+  the wait after motor on and the search for the leader. `CasRomRoutines` describes the routines of one ROM and is made
+  only when the bytes of the ROM are those of the listing (`ForDragonBasic`, `ForColorBasic`). A tape that ends inside
+  a routine gives the routine back to the ROM. Nothing is stepped over while the debugger has a breakpoint or a trace.
+
 ### Changed - the cassette recorder of the Dragon and the Color Computer is written new (2027-01-02)
 - `CasTape` is written new from the printed descriptions of the tape format: Tandy's Color Computer Technical Reference
   Manual of 1981, "Inside the Dragon" of 1983 and "Color BASIC Unravelled II". Its members are the same. The package
