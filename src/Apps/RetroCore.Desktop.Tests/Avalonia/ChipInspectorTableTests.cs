@@ -510,6 +510,56 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>
+        /// Two channels that the chip's data sheet calls A and B.
+        /// </summary>
+        [Chip(0, Name = "FAKE-LETTERED")]
+        [ChipIndirectRegisterMap(typeof(ChannelRegister), ChannelCount = 2, ChannelNames = new[] { "channel A", "channel B" })]
+        private sealed class LetteredChip : IIndirectRegisterFile
+        {
+            public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)(0x10 * (channel + 1) + registerIndex);
+        }
+
+        /// <summary>
+        /// Two channels that the chip gives no names.
+        /// </summary>
+        [Chip(0, Name = "FAKE-NUMBERED")]
+        [ChipIndirectRegisterMap(typeof(ChannelRegister), ChannelCount = 2)]
+        private sealed class NumberedChip : IIndirectRegisterFile
+        {
+            public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)(0x10 * (channel + 1) + registerIndex);
+        }
+
+        private enum ChannelRegister
+        {
+            [Description("Status")]
+            Status = 3,
+        }
+
+        private static void NoEdit(ChipRegisterRow row)
+        {
+        }
+
+        [AvaloniaTest]
+        public void ARowOfAChannelShowsTheNameTheChipGivesTheChannel()
+        {
+            LetteredChip chip = new LetteredChip();
+            ChipRegisterTable table = new ChipRegisterTable();
+            table.ShowRegisters(chip, ChipRegisterInspection.DescribeRegisters(chip), 2, false, NoEdit);
+
+            Assert.That(table.ShownNames(), Is.EqualTo(new[] { "Status channel A", "Status channel B" }));
+        }
+
+        [AvaloniaTest]
+        public void ARowOfAChannelWithoutANameShowsItsNumber()
+        {
+            NumberedChip chip = new NumberedChip();
+            ChipRegisterTable table = new ChipRegisterTable();
+            table.ShowRegisters(chip, ChipRegisterInspection.DescribeRegisters(chip), 2, false, NoEdit);
+
+            Assert.That(table.ShownNames(), Is.EqualTo(new[] { "Status ch0", "Status ch1" }));
+        }
+
         [Test]
         [TestCase(0x80ABCDEFUL, 32, false, "1000 0000 1010 1011\n1100 1101 1110 1111")]
         [TestCase(0x1234UL, 16, true, "0 001 001 000 110 100")]

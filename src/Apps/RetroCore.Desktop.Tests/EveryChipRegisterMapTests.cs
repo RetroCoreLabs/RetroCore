@@ -181,6 +181,26 @@ namespace RetroCore.Desktop.Tests
             {
                 CheckDescriptions(indirect.RegisterEnum, enumsDone, problems);
                 if (!typeof(IIndirectRegisterFile).IsAssignableFrom(chip)) problems.AppendLine($"{name}: an indirect map, but no {nameof(IIndirectRegisterFile)}");
+                CheckChannelNames(name, indirect, problems);
+            }
+        }
+
+        // A chip that names its channels names every one of them, each with its own name.
+        private static void CheckChannelNames(string chip, ChipIndirectRegisterMapAttribute map, StringBuilder problems)
+        {
+            string[]? names = map.ChannelNames;
+            if (names == null) return;
+            if (names.Length != map.ChannelCount)
+            {
+                problems.AppendLine($"{chip}: {names.Length} channel names for {map.ChannelCount} channels");
+            }
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(names[i])) problems.AppendLine($"{chip}: channel {i} has an empty name");
+                for (int k = i + 1; k < names.Length; k++)
+                {
+                    if (string.Equals(names[i], names[k], StringComparison.OrdinalIgnoreCase)) problems.AppendLine($"{chip}: channels {i} and {k} have the same name");
+                }
             }
         }
 
