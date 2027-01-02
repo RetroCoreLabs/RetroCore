@@ -44,7 +44,8 @@ in `RetroCore.Chips.Ibm`. This package is the home for NEC parts.
   alone (the ZX Spectrum +3): the drive is picked by the unit number of each command
   through a rule the board gives, and the interrupt is not held back by a digital
   output register. `EmptyDriveReadsWriteProtected` says what the write protect line of
-  an empty drive gives.
+  an empty drive gives. `RemoveDrive` takes a drive away again, with the disk in it: the
+  opposite of `InstallDrive`.
 
 ## License
 

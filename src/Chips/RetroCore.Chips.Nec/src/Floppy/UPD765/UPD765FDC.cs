@@ -2415,6 +2415,12 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
                 }
             }
 
+            // The drive is taken out of the machine. Its disk has been taken out before.
+            public void Uninstall()
+            {
+                Installed = false;
+            }
+
             /// <summary>
             /// Remove the diskette but keep the physical drive installed — the drive keeps
             /// responding to SEEK/SENSE as an empty (not-ready) drive. Restores the physical

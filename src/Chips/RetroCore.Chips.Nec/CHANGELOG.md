@@ -10,6 +10,7 @@ All notable changes to this package will be documented in this file.
   READ DELETED DATA, WRITE DATA, WRITE DELETED DATA, READ ID and FORMAT A TRACK work on it with the status bits of NEC's data sheet. After SPECIFY with
   ND = 1 the bytes go through the data register. `UseOwnLines` wires the chip as a board without the PC's adapter has it. Flat images and the PC
   behave as before.
+- `RemoveDrive` takes a drive away with the disk in it, the opposite of `InstallDrive`: the unit then shows neither "ready" nor "write protected".
 
 ### Added - registers by name (2026-12-31)
 
