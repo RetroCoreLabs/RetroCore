@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `TapeDecks` holds the words and numbers the storage window and the `tape.*` commands share. `ITapeDeck`, the counter in
   bytes, stays as it was.
 
+### Added - a part can state no year
+- `ChipAttribute.YearIsStated`: false for a part whose `[Chip]` gives no `Year`, such as board logic, a memory window or
+  a keyboard matrix. Tools show no year for it; before, they showed 1970.
+
 ### Added - names for the channels of a chip
 - `ChipIndirectRegisterMapAttribute.ChannelNames`: a chip whose data sheet calls its channels A and B (or its ports
   A and B) says so, and tools show "channel A" where they showed "ch0". `ChannelLabel(channel)` on the attribute and on
