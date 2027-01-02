@@ -814,6 +814,15 @@ namespace RetroCore.Testing
 
             // A tape is only moved on when it is read: bring it to the time of the machine.
             machine.Cassette.MoveTo(m.DeviceScheduler!.CurrentTick);
+
+            // A machine whose tape is silent for longer (the Color Computer: the 0.586 second its ROM waits) goes
+            // on in steps of 3000 cycles, less than one byte of tape, until the signal is there.
+            for (int more = 0; more < 100 && machine.Cassette.Position == 0; more++)
+            {
+                m.Run(1000);
+                machine.Cassette.MoveTo(m.DeviceScheduler.CurrentTick);
+            }
+
             Assert.That(machine.Cassette.Position, Is.GreaterThan(0), "the tape gives its signal");
         }
 
