@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.Dragon.Keyboard
 {
@@ -36,6 +37,10 @@ namespace RetroCore.Machines.Dragon.Keyboard
     /// from PIA0 Port A. Columns with their bit clear in Port B are strobed; rows read back
     /// with their bit clear when a key in that (column, row) pair is pressed.
     /// </remarks>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard matrix",
+        Description = "The key matrix of the Dragon 32 and 64, 8 columns by 7 rows: port B of PIA 0 drives the columns and port A reads the rows.")]
     public sealed class DragonKeyboardMatrix : MatrixKeyboardBase
     {
         /// <summary>
