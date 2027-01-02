@@ -51,6 +51,20 @@ namespace RetroCore.Machines.ZXSpectrum
         private static readonly string[] s_oneDriveLabel = { "A:" };
         private static readonly string[] s_twoDriveLabels = { "A:", "B:" };
 
+        // The new disks of a drive, the formatted one first. Both are one side of 40 tracks of 9 sectors of 512 bytes,
+        // which is what FORMAT of +3 BASIC puts on a disk (measured with the ROMs: the test
+        // WithItsRoms_Plus3BasicFormatsSavesAndLoads counts 9 sectors on each of 40 tracks after FORMAT "A:"), in a
+        // file of 256 + 40 x (256 + 9 x 512) = 194816 bytes.
+        //  - Formatted: the layout "amstrad-pcw-180k" of the layout maker, every data byte E5h and no disk
+        //    specification in the first sector. +3DOS takes it as an empty disk with 173K free, and FORMAT of the ROM
+        //    leaves E5h in every byte of the first sector too (both measured with the ROMs, ZXSpectrumPlus3NewDiskTests).
+        //  - Unformatted: no sector on any track; FORMAT "A:" of +3 BASIC makes them.
+        private static readonly StorageImageSize[] s_newDiskKinds =
+        {
+            StorageImageSize.FromLayout("formatted", "Spectrum +3 disk, formatted", 194816, ".dsk", "amstrad-pcw-180k"),
+            CpcDiskImage.UnformattedKind("unformatted", "Spectrum +3 disk, unformatted", 40, 1, 9, 2),
+        };
+
         private UPD765FDC? _fdc;
         private SpectrumPlus3DiskPort? _diskPort;
         private bool _diskMotor;
@@ -232,7 +246,11 @@ namespace RetroCore.Machines.ZXSpectrum
                 isMountedHandler: IsDiskIn,
                 mediaProblemHandler: DiskFileProblem);
             Storage.SetMountNote(DiskSlotId, DiskWriteProtectNote);
+            Storage.SetImageSizes(DiskSlotId, NewDiskKinds);
         }
+
+        // The kinds of new disk both drives offer.
+        private static StorageImageSize[] NewDiskKinds(int unit) => s_newDiskKinds;
 
         private bool MountDiskStream(int unit, Stream image, string? name, bool readOnly)
         {

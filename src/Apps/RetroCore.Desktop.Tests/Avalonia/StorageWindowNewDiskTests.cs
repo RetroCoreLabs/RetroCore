@@ -149,6 +149,74 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>
+        /// The window on a real ZX Spectrum +3 with both drives: each drive shows the two kinds, the formatted one
+        /// first, and "New disk…" makes the file and puts it in that drive. The two files are, byte for byte, the
+        /// files the tests of the machine prove with the ROMs (FORMAT, SAVE and CAT of +3DOS): the SHA-256 numbers
+        /// are the ones pinned in <c>ZXSpectrumPlus3NewDiskTests</c>.
+        /// </summary>
+        [AvaloniaTest]
+        public void OnTheSpectrumPlus3_BothDrivesGetBothKinds_AndTheNewDiskGoesIn()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "RetroCoreNewDiskWindow", System.Guid.NewGuid().ToString("N"), "Media", "Disks");
+            RetroCore.Machines.ZXSpectrum.ZXSpectrumMachine machine = new RetroCore.Machines.ZXSpectrum.ZXSpectrumMachine("+3");
+            machine.SetSecondDrive(true);
+            StorageWindow window = new StorageWindow(machine);
+            window.Show();
+            window.Measure(new Size(1000, 640));
+            window.Arrange(new Rect(0, 0, 1000, 640));
+            PumpFor(200);
+            try
+            {
+                List<Button> buttons = new List<Button>();
+                LogicalTreeSearch.Collect(window, buttons);
+                int newDiskButtons = 0;
+                for (int i = 0; i < buttons.Count; i++)
+                {
+                    if (buttons[i].Content as string != "New disk…") continue;
+                    newDiskButtons++;
+                    MenuFlyout menu = (MenuFlyout)buttons[i].Flyout!;
+                    Assert.That(menu.Items.Count, Is.EqualTo(2));
+                    Assert.That(((MenuItem)menu.Items[0]!).Header, Is.EqualTo("Spectrum +3 disk, formatted  (190.25 KB)"));
+                    Assert.That(((MenuItem)menu.Items[1]!).Header, Is.EqualTo("Spectrum +3 disk, unformatted  (190.25 KB)"));
+                }
+                Assert.That(newDiskButtons, Is.EqualTo(2), "one for drive A: and one for drive B:");
+
+                IReadOnlyList<StorageImageSize> kinds = machine.GetImageSizes("disk", 0);
+                string formatted = Path.Combine(folder, "formatted.dsk");
+                string unformatted = Path.Combine(folder, "unformatted.dsk");
+
+                Assert.That(machine.IsDiskIn(0), Is.False);
+                Assert.That(window.MakeNewDisk("disk", 0, kinds[0], formatted), Is.True);
+                Assert.That(machine.IsDiskIn(0), Is.True, "the new disk is in drive A:");
+                Assert.That(machine.IsMounted("disk", 0), Is.True);
+
+                Assert.That(machine.IsDiskIn(1), Is.False);
+                Assert.That(window.MakeNewDisk("disk", 1, kinds[1], unformatted), Is.True);
+                Assert.That(machine.IsDiskIn(1), Is.True, "the new disk is in drive B:");
+                Assert.That(machine.IsMounted("disk", 1), Is.True);
+
+                machine.EjectDisk(0);
+                machine.EjectDisk(1);
+                Assert.That(Sha256Of(formatted), Is.EqualTo("6F3F86F0F32E0C998550BBF8176C732A7731B5CED6E8C9B6B64EAC55FF737E3E"));
+                Assert.That(Sha256Of(unformatted), Is.EqualTo("68894661ECC31425B1821CCCFC51989EE987402E7ED1B5F5CBCC57A9B2497F92"));
+            }
+            finally
+            {
+                window.Close();
+                PumpFor(50);
+                machine.EjectDisk(0);
+                machine.EjectDisk(1);
+                string root = Path.GetDirectoryName(Path.GetDirectoryName(folder)!)!;
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        private static string Sha256Of(string path)
+        {
+            return System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        }
+
         private static void PumpFor(int milliseconds)
         {
             System.DateTime end = System.DateTime.UtcNow.AddMilliseconds(milliseconds);

@@ -182,7 +182,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             }
         }
 
-        private sealed class FakeSession : IMachineSession
+        internal sealed class FakeSession : IMachineSession
         {
             private object? _current;
 
@@ -220,7 +220,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             }
         }
 
-        private sealed class RecordingContext : ICommandContext
+        internal sealed class RecordingContext : ICommandContext
         {
             private readonly FakeSession _session;
 
@@ -255,7 +255,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             }
         }
 
-        private sealed class RecordingSink : ICommandOutputSink
+        internal sealed class RecordingSink : ICommandOutputSink
         {
             public readonly List<string> Lines = new List<string>();
             public readonly List<string> Errors = new List<string>();

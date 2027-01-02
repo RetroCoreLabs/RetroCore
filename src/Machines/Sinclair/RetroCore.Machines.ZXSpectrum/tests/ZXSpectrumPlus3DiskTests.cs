@@ -27,7 +27,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
     [TestFixture]
     public sealed class ZXSpectrumPlus3DiskTests
     {
-        private const string NoRoms = "The four ROM files of the +3 (plus3-41-0.rom to plus3-41-3.rom, or plus3-40-0.rom to plus3-40-3.rom) are not in the ROM folder of the ZX Spectrum.";
+        internal const string NoRoms = "The four ROM files of the +3 (plus3-41-0.rom to plus3-41-3.rom, or plus3-40-0.rom to plus3-40-3.rom) are not in the ROM folder of the ZX Spectrum.";
 
         private const ushort StatusPort = 0x2FFD;
         private const ushort DataPort = 0x3FFD;
@@ -594,7 +594,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
 
         // From a reset to the editor of +3 BASIC: the second line of the menu (cursor down is CAPS SHIFT and 6). When a
         // text is given, the line under the menu must have it.
-        private static void GoToPlus3Basic(ZXSpectrumMachine m, string? menuLine = null)
+        internal static void GoToPlus3Basic(ZXSpectrumMachine m, string? menuLine = null)
         {
             ResetToTheMenu(m);
             if (menuLine != null) Assert.That(ScreenText(m), Does.Contain(menuLine));
@@ -607,7 +607,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             ZXTestKeys.RunFrames(m, 25);
         }
 
-        private static string Screen(ZXSpectrumMachine m) => string.Join("\n", m.ReadScreenText());
+        internal static string Screen(ZXSpectrumMachine m) => string.Join("\n", m.ReadScreenText());
 
         // The screen as one line of text, each row without the spaces at its end: a message that goes over two rows
         // reads as one sentence.
@@ -627,7 +627,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
 
         // Runs until the screen shows a text; gives up after 60 million instructions, more than a minute of the
         // machine's time. The longest thing waited for, the format of a whole disk, takes under 20 seconds of it.
-        private static bool WaitForScreen(ZXSpectrumMachine m, string text)
+        internal static bool WaitForScreen(ZXSpectrumMachine m, string text)
         {
             for (int i = 0; i < 600; i++)
             {
@@ -677,7 +677,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             return data;
         }
 
-        private static int IndexOf(byte[] data, string text)
+        internal static int IndexOf(byte[] data, string text)
         {
             for (int i = 0; i + text.Length <= data.Length; i++)
             {

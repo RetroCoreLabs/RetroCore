@@ -215,9 +215,19 @@ Not built:
 - A file that grows: a track is formatted only when it fits in the room the file has for it.
 - The second side of a disk with two sides (the drive has one head, and the disk cannot be turned over).
 - The controller commands READ A TRACK and the three SCAN commands; they answer "invalid command".
-- A new, empty `.dsk` file from the program. `CpcDiskImage.NewUnformatted` makes one; no command or window uses it.
 
 What the +3 writes goes into the file at once; a disk put in read-only, or a file marked read-only, is write-protected.
+
+A new, empty disk: each drive offers two kinds, to "New disk…" of the Storage window and to `machine.newdisk disk
+<file> --kind <id>`. Both are one side of 40 tracks of 9 sectors of 512 bytes, a file of 194816 bytes.
+
+| Id | Name | Made by | With the ROMs |
+|---|---|---|---|
+| `formatted` | Spectrum +3 disk, formatted | the layout `amstrad-pcw-180k` of `BlankDiskImageMaker` (`RetroCore.Media.DiskFiles`): every data byte E5h | `CAT` says "No files found" and "173K free"; `SAVE` and `CAT` work |
+| `unformatted` | Spectrum +3 disk, unformatted | `CpcDiskImage.NewUnformatted(40, 1, 9, 2)`: no sector on any track | `FORMAT "A:"`, then `SAVE` and `CAT` work |
+
+The first sector of a disk that `FORMAT` of the +3 ROM made holds E5h in every byte, as the formatted new disk does
+(measured by `ZXSpectrumPlus3NewDiskTests`).
 
 ## Saved games
 

@@ -55,9 +55,33 @@ machine.mount disk "game.dsk" --readonly true
 
 The +3 then finds the disk write-protected: `save` ends with "Disk is write protected", and nothing is written.
 
-`format "a:"` in +3 BASIC makes an empty disk of the one in the drive, and everything on it is gone. RetroCore cannot make
-a new `.dsk` file yet: take a copy of a disk file and format the copy. A disk that was never formatted gives "missing
-address mark - Retry, Ignore or Cancel?" when it is read: press C, then format it.
+`format "a:"` in +3 BASIC makes an empty disk of the one in the drive, and everything on it is gone.
+
+### A new, empty disk
+
+RetroCore makes a new `.dsk` file of one side with 40 tracks, the disk +3 BASIC formats. There are two kinds:
+
+| Kind | Id for the command | What it is |
+|---|---|---|
+| Spectrum +3 disk, formatted | `formatted` | an empty disk, ready for `save`. `cat` says "No files found" and "173K free" |
+| Spectrum +3 disk, unformatted | `unformatted` | a disk as it comes from the shop. Format it first: `format "a:"` |
+
+In the window: press "Disks", then "New disk…" in the row of the drive, and pick the kind. Give the file a name. The
+new disk is put in the drive at once.
+
+In the console the disk is made and then put in:
+
+```
+machine.newdisk disk "mydisk.dsk" --kind formatted
+machine.mount disk "mydisk.dsk"
+```
+
+`machine.newdisk disk` alone lists the kinds. For drive B: add `--unit 1` to both commands. A file that is there already
+is never written over: choose another name. A name without a folder goes to the folder for disks named above; this was
+tried with the whole path of the file, not with a bare name.
+
+A disk that was never formatted gives "missing address mark - Retry, Ignore or Cancel?" when it is read: press C, then
+format it.
 
 Take the disk out with "Eject" in the "Disks" window, or:
 
