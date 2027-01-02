@@ -13,6 +13,7 @@
 using System;
 using RetroCore.Abstractions;
 using RetroCore.CPU.PIC16C5x;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Chips.Apple.ADB
 {
@@ -51,6 +52,12 @@ namespace RetroCore.Chips.Apple.ADB
     /// 342S0440's clock, matching the 2 MHz timebase ADBBus's pulse-width thresholds were derived
     /// for). This is the LLE path that carries real keyboard/mouse traffic to/from the System.</para>
     /// </remarks>
+    // Maker and part number: DOCS/ADB_Transceiver_Protocol.md of this package ("Apple 342S0440-B ADB Transceiver"). No year is stated: none was read in a document.
+    [Chip(0,
+        Name = "Apple ADB Modem",
+        Description = "ADB transceiver between the Macintosh and its keyboard and mouse line, run from the chip's own PIC1654S program.",
+        Manufacturer = "Apple",
+        PartNumber = "342S0440-B")]
     public sealed class AppleADBModemPic : AppleADBModem
     {
         #region Fields
