@@ -20,6 +20,10 @@ namespace RetroCore.Machines.Coco.Chips
     /// facet (<see cref="GimeRegisters"/>) and the reset-vector overlay — so this
     /// device deliberately stops at <c>$FEFF</c>.
     /// </remarks>
+    // One face of a part that carries its maker and part number elsewhere: none is stated here.
+    [Chip(0,
+        Name = "GIME memory view $0000-$FEFF",
+        Description = "The RAM and ROM of the Color Computer 3 as the processor sees them through the eight 8 KB pages of the GIME's MMU.")]
     public sealed class GimeBankedMemory : ChipBase, IMemoryDevice
     {
         private const uint RangeStart = 0x0000;
