@@ -153,6 +153,16 @@ namespace RetroCore.Abstractions.Tests
             RR3 = 3,
         }
 
+        [Chip(0, Name = "FAKE-LETTERED")]
+        [ChipIndirectRegisterMap(typeof(FakeSccRegister), ChannelCount = 2, ChannelNames = new[] { "channel A", "channel B" })]
+        private sealed class FakeLettered : IIndirectRegisterFile
+        {
+            public byte PeekIndirectRegister(int channel, int registerIndex)
+            {
+                return 0;
+            }
+        }
+
         private sealed class Undecorated
         {
         }
@@ -321,6 +331,29 @@ namespace RetroCore.Abstractions.Tests
             Assert.That(ChipRegisterInspection.ReadRegister(chip, regs[1], 0, live: true), Is.EqualTo(0x13UL));
             Assert.That(ChipRegisterInspection.ReadRegister(chip, regs[1], 1, live: false), Is.EqualTo(0x23UL));
             Assert.That(ChipRegisterInspection.ReadRegister(chip, regs[1], 2, live: false), Is.EqualTo(0UL), "a channel the chip does not have reads as 0");
+        }
+
+        [Test]
+        public void IndirectChip_WithChannelNames_LabelsEachChannelByItsName()
+        {
+            ChipRegisterDescriptor[] regs = ChipRegisterInspection.DescribeRegisters(new FakeLettered());
+
+            Assert.That(regs[0].ChannelNames, Is.EqualTo(new[] { "channel A", "channel B" }));
+            Assert.That(regs[0].ChannelLabel(0), Is.EqualTo("channel A"));
+            Assert.That(regs[0].ChannelLabel(1), Is.EqualTo("channel B"));
+            Assert.That(regs[0].ChannelLabel(2), Is.EqualTo("ch2"), "a channel past the names keeps its number");
+            Assert.That(ChipRegisterInspection.GetIndirectMap(new FakeLettered())!.ChannelLabel(1), Is.EqualTo("channel B"));
+        }
+
+        [Test]
+        public void IndirectChip_WithoutChannelNames_LabelsEachChannelByItsNumber()
+        {
+            ChipRegisterDescriptor[] regs = ChipRegisterInspection.DescribeRegisters(new FakeScc());
+
+            Assert.That(regs[0].ChannelNames, Is.Null);
+            Assert.That(regs[0].ChannelLabel(0), Is.EqualTo("ch0"));
+            Assert.That(regs[0].ChannelLabel(1), Is.EqualTo("ch1"));
+            Assert.That(ChipRegisterInspection.GetIndirectMap(new FakeScc())!.ChannelLabel(1), Is.EqualTo("ch1"));
         }
 
         [Test]

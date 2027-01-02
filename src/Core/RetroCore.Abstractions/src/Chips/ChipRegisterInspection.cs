@@ -323,7 +323,8 @@ namespace RetroCore.Abstractions.Chips
                         indirect.ChannelCount,
                         RegisterWidth(indirect.RegisterEnum, f, indirect.RegisterWidthBytes),
                         bits?.Access ?? RegisterAccess.Unspecified,
-                        bits?.BitsEnum));
+                        bits?.BitsEnum,
+                        channelNames: indirect.ChannelNames));
                 }
             }
 

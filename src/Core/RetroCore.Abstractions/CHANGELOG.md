@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - names for the channels of a chip
+- `ChipIndirectRegisterMapAttribute.ChannelNames`: a chip whose data sheet calls its channels A and B (or its ports
+  A and B) says so, and tools show "channel A" where they showed "ch0". `ChannelLabel(channel)` on the attribute and on
+  `ChipRegisterDescriptor` gives the text to show. A chip that gives no names is shown by number as before.
+
 ### Fixed - registers on the ports of a chip that also has memory (2026-12-31)
 - `ChipRegisterMapAttribute.OnPorts`: the registers of the map are I/O ports. A chip with ports and memory, such as the
   ULA of the ZX Spectrum, showed a byte of its screen memory in place of the port.
