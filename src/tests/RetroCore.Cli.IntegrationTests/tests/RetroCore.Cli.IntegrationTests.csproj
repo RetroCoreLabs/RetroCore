@@ -32,6 +32,8 @@
     <ProjectReference Include="..\..\..\Machines\IbmPc\RetroCore.Machines.PCXT\src\RetroCore.Machines.PCXT.csproj" />
     <!-- The PC/AT, whose CD-ROM drive PcAtCdRomMountTests mounts a CUE sheet into. -->
     <ProjectReference Include="..\..\..\Machines\IbmPc\RetroCore.Machines.PCAT\src\RetroCore.Machines.PCAT.csproj" />
+    <!-- The generic 8080 machine, whose commands Generic8080CommandsInTheRealHostTests runs. -->
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
   </ItemGroup>
 </Project>

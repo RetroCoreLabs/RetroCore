@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   only when the bytes of the ROM are those of the listing (`ForDragonBasic`, `ForColorBasic`). A tape that ends inside
   a routine gives the routine back to the ROM. Nothing is stepped over while the debugger has a breakpoint or a trace.
 
+### Added - the reason of a refused program file without the file's name (2027-01-02)
+- `ProgramFileLoader.ReasonOf(path, problem)` gives the reason alone from the problem of a load, for a host that names the
+  file itself: a file dropped on the window now shows why the machine refused it. `ProgramFileLoader.Refusal(path, reason)`
+  makes the text with the file's name; the loader and `IProgramLoadable.TryLoadProgramFile` use it, and their texts are the
+  same as before.
+
 ### Changed - the cassette recorder of the Dragon and the Color Computer is written new (2027-01-02)
 - `CasTape` is written new from the printed descriptions of the tape format: Tandy's Color Computer Technical Reference
   Manual of 1981, "Inside the Dragon" of 1983 and "Color BASIC Unravelled II". Its members are the same. The package

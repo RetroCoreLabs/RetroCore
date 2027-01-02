@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed
+
+- `generic8080.info`, `generic8080.reset` and `generic8080.step` find the running machine when the start-up of the programs
+  made the command module. Made that way the module has no machine session and answered "generic8080 machine is not
+  attached."; it now takes the machine from the context of the command.
+
 ### Added
 
 - Package scaffolded from `src\eng\_template`.
