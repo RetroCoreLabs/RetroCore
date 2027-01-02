@@ -32,6 +32,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const ushort X5Cpu = 2;
         private const uint Context = (X5Cpu + 1) * 0x100;
         private const uint Program = 0x600;
+        private const uint Code = 0x6000;
         private const uint Segment = 0x08000000;            // data segment 1
         private const uint SecondIndexPage = 1;
         private const uint CapabilityPage = 2;
@@ -271,6 +272,98 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(0x4000 | SecondIndexPage, Segment + 0x1004, processEntry: processEntry, domain: domain,
                 processIndexEntry: processIndexEntry);
             Assert.That((end.Number, end.P, end.Address, end.PhysicalSegment, end.Status & 0xFF), Is.EqualTo((PageFault, Program, domain << 8, 1u, cause)));
+        }
+
+        // Starts a process with a data segment of 1024 pages behind one index and with the sequential part of the translation buffer switched on (bit 6
+        // of the paging bits, 011507B to 011511B). The program is at Code, outside the paged memory. Gives the trap that the ND-100 gets and P.
+        private static (uint Number, uint P) RunWithManyPages(CpuND500UC cpu, ArrayMicroMemory memory, int budget)
+        {
+            Nd3022Model card = new Nd3022Model();
+            cpu.Reset();
+            cpu.IoSink = card;
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True, "the microprogram did not reach IDLE");
+            cpu.Run(10);
+            cpu.Memory = memory;
+            memory.Write(1 * 2, 2, CapabilityPage);
+            memory.Write(PhysicalSegment * 2, 2, 0x4000 | SecondIndexPage);
+            memory.Write(CapabilityPage * 2048 + 66, 2, 0x8000 | PhysicalSegment);
+            memory.Write(Context, 4, Code);
+            memory.Write(Context + 18 * 4, 4, ((MmsChannel.ProccPon | MmsChannel.ProccFas2) << 16) | 1);
+            ushort[] m = card.Nd100Memory;
+            m[Message] = 0xFFFF;
+            m[Message + 1] = 0xFFFF;
+            m[Message + 2] = 1;
+            m[Message + 4] = X5Cpu;
+            m[Message + 6] = 0x13;                          // 23B, start
+            card.Activate(Message);
+            cpu.Regs.S2 = 1u << 5;
+            for (int left = 20; cpu.State.Mpc != 0xF78; left--)
+            {
+                Assert.That(left, Is.Positive, "the message was not taken");
+                cpu.Tick();
+            }
+
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, budget), Is.True, $"stands at {Convert.ToString(cpu.State.Mpc, 8)}B");
+            return (m[Message + 14], ((uint)m[Message + 12] << 16) | m[Message + 13]);
+        }
+
+        /// <summary>
+        /// 1024 instructions, each adds a word of another page: four pages for each place of the translation buffer. A page that finds its place taken
+        /// takes it over, because the instruction before it has ended (012164B, 012166B, 012167B, 012154B). The sum is right.
+        /// </summary>
+        [Test]
+        public void ManyPages_OneInstructionEach()
+        {
+            CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
+            ArrayMicroMemory memory = new ArrayMicroMemory(64 * 1024);
+            uint sum = 0;
+            for (uint page = 0; page < 1024; page++)
+            {
+                memory.Write(SecondIndexPage * 2048 + page * 2, 2, 16 + (page & 15));
+                uint at = Segment + page * 2048 + 8;
+                byte[] add = [0x54, 0xC4, (byte)(at >> 24), (byte)(at >> 16), (byte)(at >> 8), (byte)at];
+                add.CopyTo(memory.Bytes, (int)(Code + page * 6));
+                sum += 0x01010101 * (1 + (page & 15));
+            }
+
+            for (uint page = 0; page < 16; page++)
+            {
+                memory.Write((16 + page) * 2048 + 8, 4, 0x01010101 * (1 + page));
+            }
+
+            (uint Number, uint P) end = RunWithManyPages(cpu, memory, 2000000);
+            Assert.That((end.Number, end.P, cpu.Regs.X[0].ToString("X")), Is.EqualTo((IllegalInstruction, Code + 1024 * 6, sum.ToString("X"))));
+            Assert.That((cpu.ExecCount[0x1476], cpu.ExecCount[0x1478]), Is.EqualTo((768, 0)), "012166B takes the place over, 012170B is not used");
+        }
+
+        /// <summary>
+        /// One W BMOVE from 300 pages to 300 other pages. Inside one instruction a page that finds its place taken is added to the sequential part
+        /// (012170B to 012175B). When 256 are there the microprogram empties the whole buffer and goes on (012172B, 012173B, 012176B to 012206B). All
+        /// words arrive.
+        /// </summary>
+        [Test]
+        public void ManyPages_InOneInstruction()
+        {
+            CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
+            ArrayMicroMemory memory = new ArrayMicroMemory(64 * 1024);
+            // Pages 0 to 511 of the segment are the memory pages 16 to 23 again and again, pages 512 to 1023 are 24 to 31.
+            for (uint page = 0; page < 1024; page++)
+            {
+                memory.Write(SecondIndexPage * 2048 + page * 2, 2, (page < 512 ? 16u : 24u) + (page & 7));
+            }
+
+            for (uint at = 16 * 2048; at < 24 * 2048; at += 4)
+            {
+                memory.Write(at, 4, at * 2654435761u);
+            }
+
+            // W BMOVE 08000000H, 08100000H, 300 pages of words; then an instruction code that does not exist.
+            byte[] move = [0xFE, 0x79, 0xC4, 0x08, 0x00, 0x00, 0x00, 0xC4, 0x08, 0x10, 0x00, 0x00, 0xCF, 0x00, 0x02, 0x58, 0x00, 0x00];
+            move.CopyTo(memory.Bytes, (int)Code);
+            (uint Number, uint P) end = RunWithManyPages(cpu, memory, 40000000);
+            Assert.That((end.Number, end.P), Is.EqualTo((IllegalInstruction, Code + 17)));
+            Assert.That(memory.Bytes.AsSpan(24 * 2048, 8 * 2048).SequenceEqual(memory.Bytes.AsSpan(16 * 2048, 8 * 2048)), Is.True, "the words that were moved");
+            Assert.That((cpu.ExecCount[0x1478], cpu.ExecCount[0x147E]), Is.EqualTo((256, 1)), "012170B adds to the sequential part, 012176B empties the buffer");
         }
     }
 }
