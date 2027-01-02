@@ -32,7 +32,6 @@ namespace RetroCore.Desktop.Controls
     /// </remarks>
     public sealed class BusFilterBar : UserControl
     {
-        private readonly bool _all;
         private readonly TextBox _text;
         private readonly Button _add;
         private readonly Button _saved;
@@ -59,24 +58,28 @@ namespace RetroCore.Desktop.Controls
         public event FilterChanged? RecordOnlyWanted;
 
         /// <summary>Makes the row.</summary>
-        /// <param name="all">True on the page of all buses, where nothing can be made a bus's recording filter.</param>
-        public BusFilterBar(bool all)
+        /// <param name="canRecord">
+        /// True when the filter can be made what the bus records with; false on the page of all buses and for
+        /// transfers, which are not recorded one by one.
+        /// </param>
+        /// <param name="what">What the row filters, in the plural: <c>records</c> or <c>transfers</c>.</param>
+        /// <param name="example">A filter to show as an example in the empty field.</param>
+        public BusFilterBar(bool canRecord, string what, string example)
         {
-            _all = all;
-            _text = new TextBox { PlaceholderText = "Show only, e.g. kind:bytes -dir:out", MinWidth = 220, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(_text, "Filter for the records shown");
-            ToolTip.SetTip(_text, "Show only the records that fit. A term is word:value; a minus sign in front hides those records. Enter applies it.");
+            _text = new TextBox { PlaceholderText = "Show only, e.g. " + example, MinWidth = 220, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(_text, "Filter for the " + what + " shown");
+            ToolTip.SetTip(_text, "Show only the " + what + " that fit. A term is word:value; a minus sign in front hides. Enter applies it.");
             _text.KeyDown += OnTextKey;
             _text.LostFocus += (_, _) => ApplyTyped();
 
-            _add = Choice("Add", "Pick what to show only, or what to hide, from the words of this bus");
+            _add = Choice("Add", "Pick what to show only, or what to hide, from the words there are");
             _add.Click += (_, _) => AddMenu().ShowAt(_add);
             _saved = Choice("Saved", "Use a saved filter, or save this one under a name");
             _saved.Click += (_, _) => SavedMenu().ShowAt(_saved);
-            _clear = Choice("Show all", "Take the filter away: every record is shown again");
+            _clear = Choice("Show all", "Take the filter away: everything is shown again");
             _clear.Click += (_, _) => Text = string.Empty;
             _record = Choice("Record only this", "Make this the filter of what the bus records, so its store is not filled with the rest");
-            _record.IsVisible = !all;
+            _record.IsVisible = canRecord;
             _record.Click += (_, _) => { if (_applied.Length > 0) RecordOnlyWanted?.Invoke(_applied); };
 
             _name = new TextBox { PlaceholderText = "name", Width = 140, VerticalAlignment = VerticalAlignment.Center };
@@ -213,7 +216,7 @@ namespace RetroCore.Desktop.Controls
         {
             if (_kind.Length == 0)
             {
-                ShowError("A filter is saved for one kind of bus. Open the page of a bus to save one.");
+                ShowError("A filter for records is saved for one kind of bus. Open the page of a bus to save one.");
                 return false;
             }
             if (!Store.TrySave(_kind, (name ?? string.Empty).Trim(), _applied, out string error))
@@ -233,7 +236,7 @@ namespace RetroCore.Desktop.Controls
         {
             if (!Store.TryGet(_kind, name, out string text))
             {
-                ShowError("No filter '" + name + "' is saved for this kind of bus.");
+                ShowError("No filter '" + name + "' is saved here.");
                 return false;
             }
             Text = text;
@@ -390,7 +393,7 @@ namespace RetroCore.Desktop.Controls
             }
             if (saved.Count == 0)
             {
-                menu.Items.Add(new MenuItem { Header = "No filter is saved for this kind of bus", IsEnabled = false });
+                menu.Items.Add(new MenuItem { Header = "No filter is saved here yet", IsEnabled = false });
             }
             menu.Items.Add(new Separator());
             MenuItem save = new MenuItem { Header = "Save this filter as\u2026", IsEnabled = _applied.Length > 0 };

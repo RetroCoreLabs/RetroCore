@@ -49,6 +49,9 @@ namespace RetroCore.Desktop.Controls
         private readonly TextBlock _problemsWords;
         private readonly CheckBox _follow;
         private readonly BusFilterBar _filterBar;
+        private readonly BusFilterBar _storyFilterBar;
+        private readonly bool _recordsOnly;
+        private string _storyError = string.Empty;
         private readonly WrapPanel _kinds;
         private readonly TextBlock _totals;
         private readonly BusLineList _story;
@@ -107,8 +110,19 @@ namespace RetroCore.Desktop.Controls
         /// <param name="all">Whether it is for all buses together.</param>
         /// <param name="colours">The colours of the devices, for the drawing of the lines.</param>
         public BusStoryArea(bool all, BusMemberColours colours)
+            : this(all, colours, false)
+        {
+        }
+
+        /// <summary>Makes the lists, or only the list of records for a bus that tells no transfers (the memory).</summary>
+        /// <param name="all">Whether it is for all buses together.</param>
+        /// <param name="colours">The colours of the devices, for the drawing of the lines.</param>
+        /// <param name="recordsOnly">True to leave the story out: the records are always shown.</param>
+        public BusStoryArea(bool all, BusMemberColours colours, bool recordsOnly)
         {
             _all = all;
+            _recordsOnly = recordsOnly;
+            _showRecords = recordsOnly;
             _storyChoice = Choice("Story", "What the computer asked and what came of it, a line for each piece of work");
             _storyChoice.Click += (_, _) => ShowRecords = false;
             _recordsChoice = Choice("Records", all ? "Every record of every bus and of the processor, in order" : "Every record, in order");
@@ -142,6 +156,7 @@ namespace RetroCore.Desktop.Controls
             StackPanel views = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             views.Children.Add(_storyChoice);
             views.Children.Add(_recordsChoice);
+            views.IsVisible = !recordsOnly;
             bar.Children.Add(views);
             bar.Children.Add(_find);
             if (!all)
@@ -156,7 +171,11 @@ namespace RetroCore.Desktop.Controls
             _totals = UiParts.Text(string.Empty, "SecondaryTextBrush", 11);
             _totals.TextWrapping = TextWrapping.Wrap;
             _totals.TextTrimming = TextTrimming.None;
-            _filterBar = new BusFilterBar(all);
+            _filterBar = new BusFilterBar(!all, "records", "kind:bytes -dir:out");
+            // The transfers are told in the same words on every bus, so this row is the same on every page.
+            _storyFilterBar = new BusFilterBar(false, "transfers", "device:8 -result:ok");
+            _storyFilterBar.SetBus(BusTransferShown.Fields, BusTransferShown.SavedKind);
+            _storyFilterBar.Changed += _ => AskAnew();
             _filterBar.Changed += _ => AskAnew();
             _filterBar.RecordOnlyWanted += text => RecordOnlyWanted?.Invoke(text);
             StackPanel recordsHead = new StackPanel { Spacing = 4 };
@@ -166,6 +185,12 @@ namespace RetroCore.Desktop.Controls
 
             _story = new BusLineList("Story", false);
             _story.Chosen += OnChosen;
+            _story.MenuWanted += OnStoryMenuWanted;
+            Grid storyPart = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 4 };
+            Grid.SetRow(_story, 1);
+            storyPart.Children.Add(_storyFilterBar);
+            storyPart.Children.Add(_story);
+            StoryPart = storyPart;
             _records = new BusLineList("Records", true);
             _records.MenuWanted += OnRecordMenuWanted;
             Grid recordsPart = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 4 };
@@ -175,10 +200,10 @@ namespace RetroCore.Desktop.Controls
             RecordsPart = recordsPart;
 
             Grid listGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 8 };
-            Grid.SetRow(_story, 1);
+            Grid.SetRow(storyPart, 1);
             Grid.SetRow(recordsPart, 1);
             listGrid.Children.Add(bar);
-            listGrid.Children.Add(_story);
+            listGrid.Children.Add(storyPart);
             listGrid.Children.Add(recordsPart);
             _listCard = UiParts.Panel(listGrid);
             _listCard.Padding = new Thickness(8);
@@ -225,7 +250,8 @@ namespace RetroCore.Desktop.Controls
             get => _showRecords;
             set
             {
-                _showRecords = value;
+                // A bus that tells no transfers has no story to go to.
+                _showRecords = value || _recordsOnly;
                 AskAnew();
             }
         }
@@ -258,6 +284,28 @@ namespace RetroCore.Desktop.Controls
         public BusFilterBar RecordsFilter => _filterBar;
 
         /// <summary>
+        /// Gets the filter row of the story: which transfers are shown and which are hidden, in words that are
+        /// the same for every bus (<see cref="BusTransferShown"/>).
+        /// </summary>
+        public BusFilterBar StoryFilter => _storyFilterBar;
+
+        /// <summary>Gets whether there is no story, only records: the page of a bus that tells no transfers.</summary>
+        public bool IsRecordsOnly => _recordsOnly;
+
+        /// <summary>
+        /// Gives the terms a right-click on a line of the story offers as "Show only" and, with a minus sign, as "Hide".
+        /// </summary>
+        /// <param name="index">The line in the story, 0 for the first shown.</param>
+        /// <returns>One <c>word:value</c> for each thing its first transfer holds; none for a mark.</returns>
+        public IReadOnlyList<string> TermsOfStoryLine(int index)
+        {
+            List<string> terms = new List<string>();
+            BusStoryLine? story = _story.LineAt(index).Story;
+            if (story?.First != null) BusTransferShown.TermsOf(story.First, terms);
+            return terms;
+        }
+
+        /// <summary>
         /// Gives the terms a right-click on a record offers as "Show only" and, with a minus sign, as "Hide".
         /// </summary>
         /// <param name="index">The line in the list of records, 0 for the first shown.</param>
@@ -278,6 +326,8 @@ namespace RetroCore.Desktop.Controls
 
         private Grid RecordsPart { get; }
 
+        private Grid StoryPart { get; }
+
         /// <summary>Puts the cursor in the field of Find.</summary>
         public void FocusFind() => _find.Focus();
 
@@ -295,6 +345,8 @@ namespace RetroCore.Desktop.Controls
         /// <param name="id">Its number; 0 to follow the newest.</param>
         public void Choose(string busId, int id)
         {
+            // A bus that tells no transfers has none to choose.
+            if (_recordsOnly) return;
             _showRecords = false;
             _single = id;
             _chosen = id;
@@ -368,7 +420,7 @@ namespace RetroCore.Desktop.Controls
         {
             _storyChoice.Classes.Set("chosen", !_showRecords);
             _recordsChoice.Classes.Set("chosen", _showRecords);
-            _story.IsVisible = !_showRecords;
+            StoryPart.IsVisible = !_showRecords;
             RecordsPart.IsVisible = _showRecords;
             _find.IsVisible = !_showRecords;
             _device.IsVisible = !_showRecords;
@@ -389,6 +441,7 @@ namespace RetroCore.Desktop.Controls
             else
             {
                 FillFilter();
+                _storyFilterBar.ShowError(_storyError);
                 _story.Show(_storyLines, _whyEmpty, _anew);
                 MarkChosen();
             }
@@ -460,11 +513,13 @@ namespace RetroCore.Desktop.Controls
         private void Tell(IReadOnlyList<BusReading> readings)
         {
             _storyLines.Clear();
+            // A filter that is refused shows everything, and the row says why.
+            BusTransferShown.TryMake(_storyFilterBar.Text, out BusTransferShown shown, out _storyError);
             for (int r = 0; r < readings.Count; r++)
             {
                 BusReading reading = readings[r];
                 _told.Clear();
-                BusStoryLine.Tell(reading.Entry.Id, reading.Rows, reading.Marks, _filter, Find, reading.ClockHz, _told);
+                BusStoryLine.Tell(reading.Entry.Id, reading.Rows, reading.Marks, _filter, shown, Find, reading.ClockHz, _told);
                 for (int i = 0; i < _told.Count; i++)
                 {
                     // A mark stands in every recording that was on, and is shown once.
@@ -617,6 +672,11 @@ namespace RetroCore.Desktop.Controls
         {
             List<string> terms = new List<string>();
             TermsOf(line, terms);
+            ShowTermsMenu(terms, _filterBar, at);
+        }
+
+        private static void ShowTermsMenu(List<string> terms, BusFilterBar bar, Control at)
+        {
             if (terms.Count == 0) return;
             MenuFlyout menu = new MenuFlyout();
             for (int sign = 0; sign < 2; sign++)
@@ -626,11 +686,19 @@ namespace RetroCore.Desktop.Controls
                 {
                     string term = (sign == 1 ? "-" : string.Empty) + terms[i];
                     MenuItem item = new MenuItem { Header = (sign == 1 ? "Hide  " : "Show only  ") + terms[i] };
-                    item.Click += (_, _) => _filterBar.Add(term);
+                    item.Click += (_, _) => bar.Add(term);
                     menu.Items.Add(item);
                 }
             }
             menu.ShowAt(at, true);
+        }
+
+        // "Show only" and "Hide" for what the transfer under the pointer holds.
+        private void OnStoryMenuWanted(BusListLine line, Control at)
+        {
+            List<string> terms = new List<string>();
+            if (line.Story?.First != null) BusTransferShown.TermsOf(line.Story.First, terms);
+            ShowTermsMenu(terms, _storyFilterBar, at);
         }
 
         private static void TermsOf(BusListLine line, List<string> terms)

@@ -303,16 +303,18 @@ namespace RetroCore.Desktop
         }
 
         /// <inheritdoc/>
-        string? IShellWindow.FilterBusRecords(string filter)
+        string? IShellWindow.FilterBusLists(string filter, bool story)
         {
             OnUi(() =>
             {
                 OpenBusActivity();
-                _busActivityWindow!.SetRecordsFilter(filter);
+                if (story) _busActivityWindow!.SetStoryFilter(filter);
+                else _busActivityWindow!.SetRecordsFilter(filter);
             });
+            string what = story ? "transfers" : "records";
             return filter.Length > 0
-                ? "ui: the bus activity window shows the records that fit; 'ui.state' tells how many, and why a filter was refused."
-                : "ui: the bus activity window shows every record.";
+                ? "ui: the bus activity window shows the " + what + " that fit; 'ui.state' tells how many, and why a filter was refused."
+                : "ui: the bus activity window shows all " + what + ".";
         }
 
         /// <inheritdoc/>

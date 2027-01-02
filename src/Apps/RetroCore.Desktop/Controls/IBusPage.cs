@@ -16,7 +16,7 @@ namespace RetroCore.Desktop.Controls
         /// <summary>Gets its row of buttons.</summary>
         BusToolRow Tools { get; }
 
-        /// <summary>Gets its story and records; null for the page of the memory.</summary>
+        /// <summary>Gets its story and records; the page of the memory has records only.</summary>
         BusStoryArea? Lists { get; }
 
         /// <summary>Reads the machine. Called under its lock.</summary>

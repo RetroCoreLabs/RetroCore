@@ -117,11 +117,16 @@ namespace RetroCore.Hosting.Machines.Shell
         string? ShowBusTransfers(BusTransferFilter filter, string find);
 
         /// <summary>
-        /// Shows the records of the page in front of the bus activity window through a filter, and opens the window.
+        /// Shows the records, or the story, of the page in front of the bus activity window through a filter, and
+        /// opens the window.
         /// </summary>
-        /// <param name="filter">The filter, in the filter words of the bus; empty to show every record.</param>
+        /// <param name="filter">
+        /// The filter: for the records in the filter words of the bus, for the story in the words for transfers;
+        /// empty to show everything.
+        /// </param>
+        /// <param name="story">True to filter the story, false the records.</param>
         /// <returns>The answer line, or null.</returns>
-        string? FilterBusRecords(string filter);
+        string? FilterBusLists(string filter, bool story);
 
         /// <summary>Opens, closes or uses the debugger window.</summary>
         /// <param name="action">What to do.</param>

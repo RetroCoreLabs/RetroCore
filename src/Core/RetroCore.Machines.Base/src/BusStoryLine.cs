@@ -100,8 +100,24 @@ namespace RetroCore.Machines.Base
         public static void Tell(string busId, IReadOnlyList<BusTransferRow> rows, IReadOnlyList<BusTraceMark> marks,
             BusTransferFilter filter, string find, double clockHz, List<BusStoryLine> into)
         {
+            Tell(busId, rows, marks, filter, BusTransferShown.Everything, find, clockHz, into);
+        }
+
+        /// <summary>Tells the transfers of one bus, through a filter written in words too.</summary>
+        /// <param name="busId">The bus.</param>
+        /// <param name="rows">Its transfers, oldest first.</param>
+        /// <param name="marks">Its marks, oldest first.</param>
+        /// <param name="filter">Which transfers are told.</param>
+        /// <param name="shown">The filter in words: a transfer it hides is not told, and is not joined to a line.</param>
+        /// <param name="find">Words that must be in the sentence or the cause; empty for all.</param>
+        /// <param name="clockHz">The clock of the times.</param>
+        /// <param name="into">Emptied, then given the lines.</param>
+        public static void Tell(string busId, IReadOnlyList<BusTransferRow> rows, IReadOnlyList<BusTraceMark> marks,
+            BusTransferFilter filter, BusTransferShown shown, string find, double clockHz, List<BusStoryLine> into)
+        {
             into.Clear();
-            bool showMarks = !filter.ErrorsOnly && filter.Device == BusTransferFilter.Every && filter.Channel == BusTransferFilter.Every;
+            // A mark belongs to no device and has no result, so a filter that picks transfers leaves the marks out.
+            bool showMarks = !filter.ErrorsOnly && filter.Device == BusTransferFilter.Every && filter.Channel == BusTransferFilter.Every && shown.OnlyTakesAway;
             int mark = 0;
             int from = 0;
             while (from < rows.Count)
@@ -111,7 +127,7 @@ namespace RetroCore.Machines.Base
                 {
                     if (showMarks) AddMark(busId, marks[mark], find, clockHz, into);
                 }
-                if (!filter.Shows(row))
+                if (!filter.Shows(row) || !shown.Shows(row))
                 {
                     from++;
                     continue;
@@ -119,7 +135,7 @@ namespace RetroCore.Machines.Base
                 int to = from;
                 // One that still goes on joins at once, so a line does not come and go for each.
                 while (to + 1 < rows.Count && CanJoin(rows[to]) && rows[to].IsFinished && CanJoin(rows[to + 1])
-                    && rows[to + 1].Member == row.Member && rows[to + 1].Work == row.Work
+                    && rows[to + 1].Member == row.Member && rows[to + 1].Work == row.Work && shown.Shows(rows[to + 1])
                     && (mark >= marks.Count || marks[mark].Number > rows[to + 1].FirstRecord))
                 {
                     to++;

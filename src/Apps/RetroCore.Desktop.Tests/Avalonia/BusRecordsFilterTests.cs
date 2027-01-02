@@ -248,17 +248,99 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(area.Records.Texts, Has.Count.EqualTo(4), "a refused filter shows everything");
         }
 
-        /// <summary>The page of the memory has no list of records: the window says so and nothing is filtered.</summary>
+        /// <summary>
+        /// The page of the memory lists its records under the picture, with the filter row; it has no story, and
+        /// says so when a story filter is asked for.
+        /// </summary>
         [AvaloniaTest]
-        public void TheMemoryPage_HasNoRecordsToFilter()
+        public void TheMemoryPage_ListsItsRecords_ThroughTheFilter()
         {
+            _memory.SetTracing(true);
+            _bus.WriteMemory(0x4000, 0x99);
+            _bus.ReadMemory(0x4000);
+            _bus.ReadMemory(0x5000);
             _window = new BusActivityWindow(_engine, Run);
             _window.Show();
             _window.SelectBus("memory");
             BusWindowParts.Refresh(_window);
+            BusStoryArea area = _window.Page!.Lists!;
+            Assert.That(area.IsRecordsOnly, Is.True);
+            Assert.That(area.ShowRecords, Is.True);
+            Assert.That(area.Records.Texts, Has.Count.EqualTo(3), string.Join(" | ", area.Records.Texts));
+            Assert.That(area.RecordsFilter.AddChoices, Does.Contain("kind:write").And.Contain("kind:read"));
 
-            Assert.That(_window.SetRecordsFilter("kind:write"), Is.False);
-            Assert.That(_window.ErrorText, Does.Contain("no list of records"));
+            Assert.That(_window.SetRecordsFilter("kind:read -addr:5000"), Is.True);
+            Assert.That(area.Records.Texts, Has.Count.EqualTo(1), string.Join(" | ", area.Records.Texts));
+            Assert.That(area.Records.Texts[0], Does.Contain("read").And.Contain("4000h = 99h"));
+            Assert.That(area.TermsOfRecord(0), Does.Contain("kind:read").And.Contain("addr:4000"));
+            Assert.That(_window.StateText, Does.Contain("records filter: kind:read -addr:5000"));
+
+            ButtonOf(area, "Record only this").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(_commands, Is.EqualTo(new[] { "bus.filter memory kind:read -addr:5000" }));
+
+            Assert.That(_window.SetStoryFilter("device:8"), Is.False);
+            Assert.That(_window.ErrorText, Does.Contain("tells no transfers"));
+            area.ShowRecords = false;
+            Assert.That(area.ShowRecords, Is.True, "there is no story to go to");
+
+            _window.Width = _window.MinWidth;
+            _window.Height = _window.MinHeight;
+            BusWindowParts.Refresh(_window);
+            BusWindowParts.AssertInside(_window, "memory with records", 8);
+            BusWindowParts.AssertReadable(_window, "memory with records", 15);
+        }
+
+        /// <summary>
+        /// The story has a filter row of its own, in words that are the same on every bus: a term shows only the
+        /// transfers that fit, a minus sign hides, a right-click offers what the transfer holds, and the filter
+        /// can be saved. The records are not touched by it.
+        /// </summary>
+        [AvaloniaTest]
+        public void TheStory_ShowsOnly_AndHides_Transfers()
+        {
+            _iec.NoteShortcut(IecShortcut.Load, 8, "GONE", 0, "62, FILE NOT FOUND,00,00");
+            _window = new BusActivityWindow(_engine, Run);
+            _window.Show();
+            _window.SelectBus("iec");
+            BusWindowParts.Refresh(_window);
+            BusStoryArea area = _window.Page!.Lists!;
+            Assert.That(area.ShowRecords, Is.False);
+            int all = area.Story.Texts.Count;
+            Assert.That(all, Is.EqualTo(3), string.Join(" | ", area.Story.Texts));
+            Assert.That(area.StoryFilter.AddChoices, Is.EqualTo(new[] { "result:ok", "result:failed", "result:note", "result:going" }));
+
+            Assert.That(_window.SetStoryFilter("device:8"), Is.True);
+            Assert.That(area.Story.Texts, Has.Count.EqualTo(2), string.Join(" | ", area.Story.Texts));
+            Assert.That(area.Story.Texts, Has.None.Contain("\"B\""));
+            Assert.That(_window.StateText, Does.Contain("story filter: device:8"));
+
+            area.StoryFilter.Add("-result:ok");
+            BusWindowParts.Refresh(_window);
+            Assert.That(area.StoryFilter.Text, Is.EqualTo("device:8 -result:ok"));
+            Assert.That(area.Story.Texts, Has.Count.EqualTo(1));
+            Assert.That(area.Story.Texts[0], Does.Contain("GONE"));
+            Assert.That(area.TermsOfStoryLine(0), Does.Contain("device:8").And.Contain("result:failed"));
+
+            Assert.That(_window.SetStoryFilter("text:\"not found\""), Is.True);
+            Assert.That(area.Story.Texts, Has.Count.EqualTo(1));
+            Assert.That(_window.SetStoryFilter("-text:gone"), Is.True);
+            Assert.That(area.Story.Texts, Has.Count.EqualTo(2));
+
+            Assert.That(_window.SetStoryFilter("kind:bytes"), Is.True);
+            Assert.That(area.StoryFilter.ErrorText, Does.Contain("has no 'kind:'").And.Contain("device:"));
+            Assert.That(_window.StateText, Does.Contain("STORY FILTER REFUSED"));
+            Assert.That(area.Story.Texts, Has.Count.EqualTo(all), "a refused filter shows everything");
+
+            area.StoryFilter.Store = new BusFilterStore(Path.Combine(_folder, BusFilterStore.FileName));
+            area.StoryFilter.Text = "-result:ok";
+            Assert.That(area.StoryFilter.SaveAs("problems"), Is.True);
+            Assert.That(area.StoryFilter.SavedNames(), Is.EqualTo(new[] { "problems" }));
+            Assert.That(area.RecordsFilter.SavedNames(), Is.Empty, "the filters of the records are kept apart");
+            Assert.That(area.RecordsFilter.Text, Is.Empty);
+
+            area.ShowRecords = true;
+            BusWindowParts.Refresh(_window);
+            Assert.That(area.Records.Texts, Has.Count.EqualTo(4), "the story filter leaves the records alone");
         }
 
         /// <summary>
