@@ -24,6 +24,11 @@ namespace RetroCore.Chips.Sinclair
     /// The first byte of the picture is fetched at 14338 on the 48K and at 14364 on the 128K. Source: Sinclair Wiki,
     /// "Floating bus", https://sinclair.wiki.zxnet.co.uk/wiki/Floating_bus. That is the "early timing" of that page; some
     /// machines do everything one T-state later, and those are not modelled.
+    /// <para><b>The gate array of the +2A and the +3</b></para>
+    /// It has the times of the ULA of the 128K: "The +2A/+3 share the same timing information, sound chip, etc as the
+    /// 128K/+2 machines" (the FAQ page of the 128K, section "ZX Spectrum +2A / +3"). The same section says the top-left
+    /// pixel is shown 14364 T-states after the interrupt; how that number stands to the 14364 of the first fetch of the
+    /// 128K is not said there, so the picture is put where the 128K has it.
     /// </remarks>
     public sealed class UlaTiming
     {
@@ -111,11 +116,12 @@ namespace RetroCore.Chips.Sinclair
         /// Which ULA.
         /// </param>
         /// <returns>
-        /// The times; the same object for every call with the same variant.
+        /// The times; the same object for every call with the same variant. The gate array of the +2A and the +3 gets
+        /// the times of the ULA of the 128K.
         /// </returns>
         public static UlaTiming For(UlaVariant variant)
         {
-            return variant == UlaVariant.Ula128K ? s_ula128K : s_ula48K;
+            return variant == UlaVariant.Ula48K ? s_ula48K : s_ula128K;
         }
     }
 }
