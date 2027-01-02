@@ -537,27 +537,38 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         // A monitor call with a count as second argument and a buffer of 32 bytes (B0, B1, ...) as third. The ND-100 address for the
         // buffer is in the message at 140B and 141B: the microprogram reads it 136B after its own pointer, which stands 2 words in
         // (010714B and 010715B).
-        private static CpuND500UC BufferCall(ushort number, uint count, int arguments, out ushort[] m)
+        private static CpuND500UC BufferCall(ushort number, uint count, int arguments, out ushort[] m, params (uint Address, uint Value)[] cells)
         {
             CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out ArrayMicroMemory mem, out _);
-            byte[] program =
+            // CALL, the monitor call as target, the number of arguments, then one absolute address for each: 2020, 2028, 2040 (the
+            // buffer), 2060, 2068 hex. After the call W2 := 5 and the terminator.
+            ReadOnlySpan<ushort> places = [0x2020, 0x2028, 0x2040, 0x2060, 0x2068];
+            byte[] program = new byte[6 + 5 * arguments + 3];
+            program[0] = 0xC3;
+            program[1] = 0xF8;
+            program[3] = (byte)(number >> 8);
+            program[4] = (byte)number;
+            program[5] = (byte)arguments;
+            for (int i = 0; i < arguments; i++)
             {
-                0xC3, 0xF8, 0x00, (byte)(number >> 8), (byte)number, (byte)arguments,
-                0xC4, 0x00, 0x00, 0x20, 0x20,
-                0xC4, 0x00, 0x00, 0x20, 0x28,
-                0xC4, 0x00, 0x00, 0x20, 0x40,
-                0x0D, 0x05, 0x00,
-            };
-            int length = 6 + 5 * arguments;
-            program[length] = 0x0D;
-            program[length + 1] = 0x05;
-            program[length + 2] = 0x00;
+                program[6 + 5 * i] = 0xC4;
+                program[6 + 5 * i + 3] = (byte)(places[i] >> 8);
+                program[6 + 5 * i + 4] = (byte)places[i];
+            }
+
+            program[6 + 5 * arguments] = 0x0D;
+            program[6 + 5 * arguments + 1] = 0x05;
             for (uint i = 0; i < program.Length; i++)
             {
                 mem.Bytes[ProgramPhys + i] = program[i];
             }
 
             mem.Write(Arg1Addr, 4, count);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                mem.Write(cells[i].Address, 4, cells[i].Value);
+            }
+
             for (uint i = 0; i < 32; i++)
             {
                 mem.Bytes[0x2040 + i] = (byte)(0xB0 + i);
@@ -620,6 +631,39 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.Regs.S1 & 0x100, Is.Zero, "K");
             Assert.That(cpu.ExecCount[0x11B2], Is.EqualTo(1), "010662B");
             Assert.That(cpu.ExecCount[0x11D8], Is.EqualTo(copied / 4), "010730B, once for each word");
+        }
+
+        /// <summary>
+        /// With arguments after the buffer the third one is fetched by another word (010700B and not 010706B), and after the copy the
+        /// microprogram goes on with the rest of them (010735B to 010740B): all of them are reported, and the buffer is copied.
+        /// </summary>
+        /// <param name="arguments">
+        /// The number of arguments.
+        /// </param>
+        [TestCase(4)]
+        [TestCase(5)]
+        public void MonCall_WithABuffer_AndMoreArguments_ReportsThemAll(int arguments)
+        {
+            CpuND500UC cpu = BufferCall(0x149, 12, arguments, out ushort[] m, (0x2060, 0x0A0B0C0D), (0x2068, 0x01020304));
+            for (int i = 0; i < 48; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(i < 12 ? 0xB0 + i : 0x55), $"byte {i} of the ND-100 buffer");
+            }
+
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)arguments), "the number of arguments");
+            Assert.That(((uint)m[MsgBase + 7] << 16) | m[MsgBase + 8], Is.EqualTo(ProgramLa + 6 + 5 * (uint)arguments), "the return address");
+            Assert.That(((uint)m[MsgBase + 36] << 16) | m[MsgBase + 37], Is.EqualTo(0x2040u), "the address of the buffer");
+            Assert.That(((uint)m[MsgBase + 38] << 16) | m[MsgBase + 39], Is.EqualTo(0x2060u), "the address of the fourth argument");
+            Assert.That(((uint)m[MsgBase + 70] << 16) | m[MsgBase + 71], Is.EqualTo(0x0A0B0C0Du), "the fourth argument");
+            if (arguments == 5)
+            {
+                Assert.That(((uint)m[MsgBase + 40] << 16) | m[MsgBase + 41], Is.EqualTo(0x2068u), "the address of the fifth argument");
+                Assert.That(((uint)m[MsgBase + 72] << 16) | m[MsgBase + 73], Is.EqualTo(0x01020304u), "the fifth argument");
+            }
+
+            Assert.That(cpu.Regs.S1 & 0x100, Is.Zero, "K");
+            Assert.That(cpu.ExecCount[0x11C0], Is.EqualTo(1), "010700B");
         }
 
         /// <summary>
