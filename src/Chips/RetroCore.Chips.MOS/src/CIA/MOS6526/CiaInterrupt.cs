@@ -23,7 +23,10 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// </summary>
         protected const int RequestBit = (int)IcrFlags.IR;
 
-        private const long Never = -10;     // a clock before all others
+        /// <summary>
+        /// A clock before all others.
+        /// </summary>
+        protected const long Never = -10;
 
         /// <summary>
         /// Raised when the chip starts or stops pulling the pin low.
@@ -176,6 +179,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         private const int TimerBFlag = (int)IcrFlags.TB;
 
         private bool _request;      // reaches bit 7 and the pin in the next clock
+        private long _pinCameAt = Never;    // the clock in which the pin was last pulled low
 
         /// <inheritdoc/>
         public override void Clock(int sources, long now)
@@ -192,6 +196,10 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             int shown = readBefore ? sources & ~TimerBFlag : sources;
             int flags = (Flags & ~RequestBit) | shown;
 
+            if (line && !IsLineLow)
+            {
+                _pinCameAt = now;
+            }
             Flags = flags | bit7;
             _request = (sources & Mask) != 0 || (!line && (flags & Mask) != 0);
             IsBusy = _request || (bit7 != 0 && !line);
@@ -202,12 +210,18 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         public override void Reset()
         {
             _request = false;
+            _pinCameAt = Never;
             base.Reset();
         }
 
         /// <inheritdoc/>
         protected override bool ClearFlags()
         {
+            // A read in the very clock in which bit 7 and the pin come takes flags and bit 7 away, but bit 7 is there
+            // once more in the clock after it, while the pin stays high. Test 0D of dd0dtest has INC $DD0D,X read in
+            // these two clocks: the second read has bit 7 set, the program writes that value back, and so the mask
+            // keeps its bit. For a read later than that no measurement of the clock after it is known.
+            _request |= _pinCameAt == ReadClock;
             Flags = 0;
             return _request;
         }
