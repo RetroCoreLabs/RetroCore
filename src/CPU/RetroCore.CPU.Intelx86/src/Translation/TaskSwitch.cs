@@ -837,11 +837,13 @@ namespace RetroCore.CPU.Intelx86.Translation
             WriteWord(ref cpu, tssBase + TssOffDs, cpu.DS);
             WriteWord(ref cpu, tssBase + TssOffFs, cpu.FS);
             WriteWord(ref cpu, tssBase + TssOffGs, cpu.GS);
-            WriteWord(ref cpu, tssBase + TssOffLdtr, cpu.LdtrSelector);
-            // CR3 and prev-link are NOT updated on save — CR3 is
-            // task-static (changes only via explicit MOV CR3 inside
-            // the task) and prev-link is written by the LOAD side
-            // of CALL/INT entries.
+            // The LDT selector, CR3, the stacks of levels 0 to 2 and the word with the T bit and the I/O map base
+            // are NOT written: "Static fields the processor reads, but does not change. These fields are set up
+            // when a task is created" (section 7.1, page 7-2, which lists the LDT selector first), and of LLDT
+            // "The LDT field in the task state segment does not change" (page 17-102). Until this was changed
+            // the LDT register's selector was written into the LDT field here, so a task whose system had
+            // loaded another LDT with LLDT came back with that LDT. The back link is written by the loading
+            // side, for CALL and the interrupts.
         }
 
         // The dynamic part of a 16-bit TSS: IP, FLAGS, the eight word registers and ES, CS, SS,
