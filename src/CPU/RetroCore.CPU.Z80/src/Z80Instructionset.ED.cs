@@ -221,6 +221,7 @@ namespace RetroCore.CPU.Z80
         private void OpRRD()
         {
             byte memVal = _bus.ReadMemory(HL);
+            Idle(HL, 4);   // as RLD
             byte aLow = (byte)(_regs.State.A & 0x0F);
             byte newA = (byte)((_regs.State.A & 0xF0) | (memVal & 0x0F));
             byte newMem = (byte)((aLow << 4) | (memVal >> 4));
@@ -231,7 +232,9 @@ namespace RetroCore.CPU.Z80
 
         private void OpRLD()
         {
+            // 18 (4, 4, 3, 4, 3) (Zilog p. 238); Sinclair Wiki, "Contended memory": hl:3, hl:1 x 4, hl(write):3.
             byte memVal = _bus.ReadMemory(HL);
+            Idle(HL, 4);
             byte aLow = (byte)(_regs.State.A & 0x0F);
             byte newA = (byte)((_regs.State.A & 0xF0) | (memVal >> 4));
             byte newMem = (byte)((memVal << 4) | aLow);
@@ -275,8 +278,12 @@ namespace RetroCore.CPU.Z80
         // decrement (LDD/LDDR) both pointers by 1. Flags: H=N=0, P/V = BC != 0.
         private void DoBlockLd(bool increment, bool repeat)
         {
+            // 16 (4, 4, 3, 5), and 5 more for a repeat (Zilog p. 130, 132). Sinclair Wiki, "Contended memory":
+            // hl:3, de:3, de:1 x 2, [de:1 x 5], with the values the registers had at the start.
+            ushort target = DE;
             byte v = _bus.ReadMemory(HL);
-            _bus.WriteMemory(DE, v);
+            _bus.WriteMemory(target, v);
+            Idle(target, 2);
 
             ushort hl = HL;
             ushort de = DE;
@@ -299,6 +306,7 @@ namespace RetroCore.CPU.Z80
             {
                 // Re-execute: rewind PC to the 2-byte instruction and spend
                 // 21 T-states instead of 16.
+                Idle(target, 5);
                 _regs.State.PC = (ushort)(_regs.State.PC - 2);
                 _regs.State.Cycles = 21;
             }
@@ -309,7 +317,11 @@ namespace RetroCore.CPU.Z80
         // Z set if A==(HL). Repeat forms loop until Z or BC==0.
         private void DoBlockCp(bool increment, bool repeat)
         {
-            byte v = _bus.ReadMemory(HL);
+            // 16 (4, 4, 3, 5), and 5 more for a repeat (Zilog p. 138, 139). Sinclair Wiki, "Contended memory":
+            // hl:3, hl:1 x 5, [hl:1 x 5], with the value HL had at the start.
+            ushort source = HL;
+            byte v = _bus.ReadMemory(source);
+            Idle(source, 5);
             byte result = (byte)(_regs.State.A - v);
             ushort hl = HL;
             if (increment) hl++; else hl--;
@@ -329,6 +341,7 @@ namespace RetroCore.CPU.Z80
 
             if (repeat && bc != 0 && result != 0)
             {
+                Idle(source, 5);
                 _regs.State.PC = (ushort)(_regs.State.PC - 2);
                 _regs.State.Cycles = 21;
             }
@@ -338,8 +351,12 @@ namespace RetroCore.CPU.Z80
         // HL = memory pointer, B = counter (NOT BC), C = port low byte.
         private void DoBlockIn(bool increment, bool repeat)
         {
+            // 16 (4, 5, 3, 4), and 5 more for a repeat (Zilog p. 298, 304). Sinclair Wiki, "Contended memory":
+            // ir:1, I/O, hl:3, [hl:1 x 5], with the value HL had at the start. The port is read first and its byte
+            // then written (Zilog p. 298, "Description"), although the line of T-states names the cycle of 3 first.
+            ushort target = HL;
             byte v = _bus.ReadIO(BC);
-            _bus.WriteMemory(HL, v);
+            _bus.WriteMemory(target, v);
 
             ushort hl = HL;
             if (increment) hl++; else hl--;
@@ -354,6 +371,7 @@ namespace RetroCore.CPU.Z80
 
             if (repeat && _regs.State.B != 0)
             {
+                Idle(target, 5);
                 _regs.State.PC = (ushort)(_regs.State.PC - 2);
                 _regs.State.Cycles = 21;
             }
@@ -361,6 +379,9 @@ namespace RetroCore.CPU.Z80
 
         private void DoBlockOut(bool increment, bool repeat)
         {
+            // 16 (4, 5, 3, 4), and 5 more for a repeat (Zilog p. 309, 311). Sinclair Wiki, "Contended memory":
+            // ir:1, hl:3, I/O, [bc:1 x 5], with the value BC had at the start.
+            ushort bcAtStart = BC;
             byte v = _bus.ReadMemory(HL);
             _regs.State.B--;            // Z80 quirk: B is decremented BEFORE the port address is formed.
             _bus.WriteIO(BC, v);
@@ -377,6 +398,7 @@ namespace RetroCore.CPU.Z80
 
             if (repeat && _regs.State.B != 0)
             {
+                Idle(bcAtStart, 5);
                 _regs.State.PC = (ushort)(_regs.State.PC - 2);
                 _regs.State.Cycles = 21;
             }

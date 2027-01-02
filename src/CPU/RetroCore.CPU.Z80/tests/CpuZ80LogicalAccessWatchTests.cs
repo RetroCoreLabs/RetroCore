@@ -68,7 +68,9 @@ namespace RetroCore.CPU.Z80.Tests
         }
 
         /// <summary>
-        /// An interrupt in mode 2 reads its vector from a table in memory.
+        /// An interrupt in mode 2 reads its vector from a table in memory, after it has pushed the program counter:
+        /// "seven to fetch the lower eight bits from the interrupting device, six to save the program counter, and six
+        /// to obtain the jump address" (Zilog, "Z80 CPU User Manual", UM008011-0816, p. 20).
         /// </summary>
         [Test]
         public void AnInterruptInMode2_ReadsItsTable()
@@ -85,7 +87,7 @@ namespace RetroCore.CPU.Z80.Tests
             cpu.SetINT(0x10);
             cpu.ExecuteOne();
 
-            Assert.That(notes.Take(), Is.EqualTo("R4010=00 R4011=50 WFEFF=02 WFEFE=00"));
+            Assert.That(notes.Take(), Is.EqualTo("WFEFF=02 WFEFE=00 R4010=00 R4011=50"));
         }
     }
 }

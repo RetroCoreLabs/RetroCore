@@ -22,6 +22,7 @@ using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
 using RetroCore.Machines.Base.Help;
+using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.ZXSpectrum.IO;
 using RetroCore.Machines.ZXSpectrum.Joystick;
 using RetroCore.Machines.ZXSpectrum.Keyboard;
@@ -50,9 +51,20 @@ namespace RetroCore.Machines.ZXSpectrum
     ///  - Port $FE (any even port): ULA — keyboard read, border colour, beeper.
     ///  - Port $1F: Kempston joystick (when not in Sinclair mode).
     ///
-    /// Timing is driven by the ULA's 50 Hz IM 1 interrupt; the Run loop ticks the
-    /// ULA and the Beeper once per emulated T-state (the canonical Z80-micro
-    /// pattern — see Tiki100Machine). Contended-memory timing is not modelled.
+    /// Timing is driven by the ULA's 50 Hz IM 1 interrupt. The ULA and the Beeper step once
+    /// per emulated T-state.
+    ///
+    /// <para><b>The ULA holds the processor back</b></para>
+    /// While the ULA reads the picture memory it stops the clock of the Z80 whenever the Z80
+    /// wants the same memory, and in some T-states of a port cycle. The Z80 tells the machine
+    /// of every bus cycle before it begins (<see cref="IZ80BusClock"/>); the machine asks
+    /// <see cref="UlaContention"/> how long the ULA holds the clock in that T-state of the frame,
+    /// and hands the wait back to the Z80. So every later access of the instruction, and the ULA
+    /// itself, is that much further. A port that no device
+    /// answers reads what the ULA has on the data bus at that moment (<see cref="FloatingBusPort"/>).
+    /// Sources: Sinclair Wiki, "Contended memory" (which T-state of which cycle can be held, for
+    /// the ULA of the 48K and the 128K), "Contended I/O" and "Floating bus",
+    /// https://sinclair.wiki.zxnet.co.uk/wiki/Contended_memory, .../Contended_I/O, .../Floating_bus.
     /// </remarks>
     [Machine(
         Id = "zxspectrum",
@@ -117,6 +129,7 @@ namespace RetroCore.Machines.ZXSpectrum
         private readonly CpuZ80 _cpu;
         private readonly SpeedLimiter _speedLimiter;
         private readonly Ula _ula;
+        private readonly UlaContention _contention;
         private readonly Beeper _beeper;
         private readonly SoundMixer _soundMixer;
         private readonly ZXSpectrumKeyboard _keyboard;
@@ -158,6 +171,9 @@ namespace RetroCore.Machines.ZXSpectrum
         private readonly Spectrum128PagingPort? _paging;
         private readonly PagedRamWindow? _pagedC000;
         private readonly byte[][]? _banks;
+
+        // The RAM bank a 128K has at $C000. Banks 1, 3, 5 and 7 share their memory with the ULA.
+        private int _bankAtC000;
         // (The former _ayCycleAccumulator lived here — a manual divide-by-2 stepping the AY
         // from inside Run. The DeviceScheduler now does it by registering the AY at
         // ClockHz / 2, so the accumulator has no remaining reader.)
@@ -170,16 +186,22 @@ namespace RetroCore.Machines.ZXSpectrum
 
         // ── Construction ────────────────────────────────────────────────────
 
-        /// <summary>Default = 48K (the model the legacy emulator boots and the banner-regression target).</summary>
+        /// <summary>
+        /// Default = 48K (the model the legacy emulator boots and the banner-regression target).
+        /// </summary>
         public ZXSpectrumMachine() : this("48k") { }
 
-        /// <summary>Construct from a config-id string (<c>48k</c>, <c>+</c>, <c>128k</c>, …). See <see cref="ZXSpectrumConfig.ValidConfigIds"/>.</summary>
+        /// <summary>
+        /// Construct from a config-id string (<c>48k</c>, <c>+</c>, <c>128k</c>, …). See <see cref="ZXSpectrumConfig.ValidConfigIds"/>.
+        /// </summary>
         public ZXSpectrumMachine(string configId)
             : this(ZXSpectrumConfig.ForVariant(ZXSpectrumConfig.ParseConfigId(configId)))
         {
         }
 
-        /// <summary>Construct a specific hardware variant.</summary>
+        /// <summary>
+        /// Construct a specific hardware variant.
+        /// </summary>
         public ZXSpectrumMachine(ZXSpectrumVariant variant)
             : this(ZXSpectrumConfig.ForVariant(variant))
         {
@@ -197,6 +219,7 @@ namespace RetroCore.Machines.ZXSpectrum
             _bus = c.Bus;
             _cpu = (CpuZ80)Cpu;
             _ula = c.Ula;
+            _contention = new UlaContention(cfg.IsAtLeast128K ? UlaVariant.Ula128K : UlaVariant.Ula48K);
             _pagedC000 = c.Paged;
             _banks = c.Banks;
 
@@ -253,6 +276,10 @@ namespace RetroCore.Machines.ZXSpectrum
 
                 _paging = new Spectrum128PagingPort();
                 _paging.OnPagingWrite += ApplyPaging;
+                // "Reading from 0x7ffd produces no special results: floating bus values will be returned as
+                // would be returned from any other port not attached to any hardware" (comp.sys.sinclair FAQ,
+                // "128K ZX Spectrum", https://worldofspectrum.org/faq/reference/128kreference.htm).
+                _paging.OnRead = ReadFloatingBus;
 
                 // Odd-port devices first (parity keeps them clear of the even ULA ports).
                 _bus.AttachIODevice(_paging);    // $7FFD
@@ -264,6 +291,8 @@ namespace RetroCore.Machines.ZXSpectrum
             //    whose IsMappedPort matches, and parity already separates them. ──
             _bus.AttachIODevice(_joystick);   // Kempston port $1F (odd)
             _bus.AttachIODevice(_ula);        // ULA port $FE (even)
+            // Last, so it gets the reads that no device above answers.
+            _bus.AttachIODevice(new FloatingBusPort(_ula));
 
             // ── The joystick sockets, through the shared controller code: the plugged-in
             //    interface's sockets are listed (CollectControllerPorts). ──
@@ -371,8 +400,9 @@ namespace RetroCore.Machines.ZXSpectrum
         /// Register every clocked chip with the <see cref="MachineBase.DeviceScheduler"/>.
         /// </summary>
         /// <remarks>
-        /// One scheduler tick is one Z80 T-state: the scheduler is enabled at the CPU clock
-        /// and <c>Run</c> advances it with <c>ProcessTicks(cycles)</c>. That reproduces the
+        /// One scheduler tick is one Z80 T-state: the scheduler is enabled at the CPU clock,
+        /// and the Z80 advances it through <see cref="UlaClock"/>, with the T-states of its bus
+        /// cycles and the waits among them. That reproduces the
         /// hand-ticks this replaces exactly — the ULA and beeper stepped once per T-state
         /// inside a <c>for</c> loop, and the AY off a manual divide-by-2 accumulator.
         ///
@@ -396,13 +426,20 @@ namespace RetroCore.Machines.ZXSpectrum
             {
                 RegisterDeviceByFrequency(_ay, _config.ClockHz / 2.0, "AY-3-8912");
             }
+
+            // From here on the Z80 gives the chips their T-states itself, cycle by cycle.
+            _cpu.AttachBusClock(new UlaClock(this, DeviceScheduler!));
         }
+
+        // What a port reads that no device answers.
+        private byte ReadFloatingBus() => _ula.FloatingBus;
 
         // Apply a 128K $7FFD paging write: select the $C000 RAM bank, point the
         // ULA at the active screen bank (5 or shadow 7), and swap the ROM overlay.
         private void ApplyPaging(int ramBank, bool screenBank7, bool rom1, bool lockPaging)
         {
             _pagedC000?.SelectBank(ramBank);
+            _bankAtC000 = ramBank;
             if (_banks != null)
                 _ula.SetScreenSource(screenBank7 ? _banks[7] : _banks[5], 0);
             _bus.SetOverlayEnabled("ROM1", rom1);
@@ -574,22 +611,34 @@ namespace RetroCore.Machines.ZXSpectrum
 
         // ── Public accessors ────────────────────────────────────────────────
 
-        /// <summary>The active hardware configuration.</summary>
+        /// <summary>
+        /// The active hardware configuration.
+        /// </summary>
         public ZXSpectrumConfig Config => _config;
 
-        /// <summary>Strongly-typed Z80 accessor for tracing / debugging.</summary>
+        /// <summary>
+        /// Strongly-typed Z80 accessor for tracing / debugging.
+        /// </summary>
         public CpuZ80 Z80 => _cpu;
 
-        /// <summary>The ULA (video + IO + IRQ).</summary>
+        /// <summary>
+        /// The ULA (video + IO + IRQ).
+        /// </summary>
         public Ula Ula => _ula;
 
-        /// <summary>The keyboard matrix.</summary>
+        /// <summary>
+        /// The keyboard matrix.
+        /// </summary>
         public ZXSpectrumKeyboard Keyboard => _keyboard;
 
-        /// <summary>The joystick device (Kempston or Sinclair).</summary>
+        /// <summary>
+        /// The joystick device (Kempston or Sinclair).
+        /// </summary>
         public ZXSpectrumJoystick JoystickDevice => _joystick;
 
-        /// <summary>The sound mixer the host pulls samples from.</summary>
+        /// <summary>
+        /// The sound mixer the host pulls samples from.
+        /// </summary>
         public SoundMixer Mixer => _soundMixer;
 
         // ── Capability interfaces ───────────────────────────────────────────
@@ -611,7 +660,7 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <remarks>
         /// The bitmap's cell address is the Spectrum's interleaved layout (ZX Spectrum BASIC
         /// Programming, chapter 24, "The memory"): for pixel line y and column c the byte is at
-        /// 0x4000 + ((y &amp; 0xC0) &lt;&lt; 5) + ((y &amp; 0x07) &lt;&lt; 8) + ((y &amp; 0x38) &lt;&lt; 2) + c.
+        /// 0x4000 + ((y AND 0xC0) shifted left 5) + ((y AND 0x07) shifted left 8) + ((y AND 0x38) shifted left 2) + c.
         /// A debug read: RAM is read through the bus with no I/O, nothing changes.
         /// </remarks>
         public string[] ReadScreenText()
@@ -758,20 +807,19 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <inheritdoc/>
         public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
 
-        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
-        // cycles, so the chips stand still too.
+        // One instruction. The chips get its time from the Z80 itself, cycle by cycle (UlaClock), so nothing is
+        // given to the scheduler here. At a breakpoint no instruction runs: the CPU gives 0 cycles and tells the
+        // clock nothing, so the chips stand still too.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Step()
         {
-            int cycles = _cpu.ExecuteOne();
-            DrainTapeStream();   // bytes of a tape that a host transport has sent
-
             // One scheduler tick is one T-state: the ULA and beeper step once per T-state, the AY once per
             // two, and the tape's feed to the EAR input once per T-state after them.
             //
             // Per-T-state resolution is REQUIRED for the tape, not a nicety: the ROM loader times pulse
             // EDGES in a tight loop, so a coarser per-instruction step makes pilot/sync detection unreliable.
-            DeviceScheduler?.ProcessTicks(cycles);
+            int cycles = _cpu.ExecuteOne();
+            DrainTapeStream();   // bytes of a tape that a host transport has sent
             _speedLimiter.Add(cycles);
         }
 
@@ -784,6 +832,142 @@ namespace RetroCore.Machines.ZXSpectrum
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public void Execute() => _machine.Step();
+        }
+
+        /// <summary>
+        /// The clock the Z80 tells its bus cycles to: it counts the T-states the Z80 reports, holds the Z80 back
+        /// where the ULA does, and brings the chips up to the T-state of the Z80 before anything passes between
+        /// them.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The ULA of the 48K and of the 128K looks at the address bus and not at the kind of cycle, so a T-state
+        /// in which the Z80 only works inside is held like the start of a memory cycle when the address on the bus
+        /// is in the memory the ULA shares (Sinclair Wiki, "Contended memory": the column "ULA" of "Instruction
+        /// breakdown" gives the address in each T-state).
+        /// </para>
+        /// <para>
+        /// A port cycle, with N for "runs at once" and C for "held, then runs" (Sinclair Wiki, "Contended I/O"):
+        /// even port N:1, C:3; odd port N:4; even port whose address is in the shared memory C:1, C:3; odd port
+        /// there C:1, C:1, C:1, C:1.
+        /// </para>
+        /// <para>
+        /// The refresh part of an opcode fetch is not held: the wiki gives "pc:4" for a fetch, with one place to
+        /// be held, its start. The cycle that accepts the interrupt is not held either: it begins in the first
+        /// T-states of a frame, and the ULA holds nothing before T-state 14335 (14361 on the 128K).
+        /// </para>
+        /// <para>
+        /// The wait is worked out at once, from the T-state of the frame the Z80 has reached. The chips themselves
+        /// are stepped later, in one go: before a store into memory the ULA shares (the picture may be in it),
+        /// before the data of a port cycle moves (the ULA, the loudspeaker, the tape, the sound chip and the
+        /// floating bus are read and written there), and at the end of the instruction, so the interrupt of the
+        /// ULA is seen before the next one.
+        /// Between those moments nothing can pass between the Z80 and a chip, so nothing can tell the
+        /// difference, and the scheduler is called a few times for an instruction in place of once for each cycle.
+        /// </para>
+        /// </remarks>
+        private sealed class UlaClock : IZ80BusClock
+        {
+            private readonly ZXSpectrumMachine _machine;
+            private readonly DeviceScheduler _scheduler;
+            private readonly Ula _ula;
+            private readonly UlaContention _contention;
+            private readonly int _frameTStates;
+
+            // T-states the Z80 has done and the chips have not.
+            private int _ahead;
+
+            // Whether the cycle that has begun passes something between the Z80 and a chip.
+            private bool _meetsAChip;
+
+            /// <summary>
+            /// Connects the Z80 of a machine to its scheduler and its ULA.
+            /// </summary>
+            /// <param name="machine">
+            /// The machine.
+            /// </param>
+            /// <param name="scheduler">
+            /// Its scheduler, one tick for each T-state.
+            /// </param>
+            public UlaClock(ZXSpectrumMachine machine, DeviceScheduler scheduler)
+            {
+                _machine = machine;
+                _scheduler = scheduler;
+                _ula = machine._ula;
+                _contention = machine._contention;
+                _frameTStates = machine._ula.TStatesPerFrame;
+            }
+
+            /// <inheritdoc/>
+            public int BeforeCycle(Z80BusCycle cycle, ushort address, int tStates)
+            {
+                _ahead += tStates;
+
+                bool shared = _contention.IsContended(address, _machine._bankAtC000);
+                bool held;
+                switch (cycle)
+                {
+                    case Z80BusCycle.OpcodeFetch:
+                    case Z80BusCycle.MemoryRead:
+                    case Z80BusCycle.Internal:
+                        held = shared;
+                        _meetsAChip = false;
+                        break;
+                    case Z80BusCycle.MemoryWrite:
+                        held = shared;
+                        _meetsAChip = shared;
+                        break;
+                    case Z80BusCycle.PortRead:
+                    case Z80BusCycle.PortWrite:
+                        held = shared;
+                        _meetsAChip = true;
+                        break;
+                    case Z80BusCycle.PortT2:
+                        held = shared || (address & 1) == 0;
+                        _meetsAChip = true;
+                        break;
+                    case Z80BusCycle.PortTW:
+                    case Z80BusCycle.PortT3:
+                        held = shared && (address & 1) != 0;
+                        _meetsAChip = true;
+                        break;
+                    default:
+                        held = false;
+                        _meetsAChip = false;
+                        break;
+                }
+                if (!held) return 0;
+
+                // The T-state of the frame the Z80 is in: where the ULA is, and what the Z80 is ahead of it.
+                int frameTState = _ula.FrameTState + _ahead;
+                if (frameTState >= _frameTStates) frameTState -= _frameTStates;
+                int wait = _contention.MemoryDelay(frameTState);
+                _ahead += wait;
+                return wait;
+            }
+
+            /// <inheritdoc/>
+            public void Pass(int tStates)
+            {
+                _ahead += tStates;
+                if (_meetsAChip) CatchUp();
+            }
+
+            /// <inheritdoc/>
+            public void EndInstruction(int tStates)
+            {
+                _ahead += tStates;
+                CatchUp();
+            }
+
+            // Steps the chips up to the T-state the Z80 has reached.
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private void CatchUp()
+            {
+                int ahead = _ahead;
+                _ahead = 0;
+                _scheduler.ProcessTicks(ahead);
+            }
         }
     }
 }

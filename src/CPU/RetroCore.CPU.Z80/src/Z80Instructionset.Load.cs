@@ -146,10 +146,17 @@ namespace RetroCore.CPU.Z80
         private void OpEX_SP_HL()
         {
             // Exchange HL with the word at top of stack. Read both first, then write — no temp needed.
-            byte lo = _bus.ReadMemory(_regs.State.SP);
-            byte hi = _bus.ReadMemory((ushort)(_regs.State.SP + 1));
-            _bus.WriteMemory(_regs.State.SP, _regs.State.L);
-            _bus.WriteMemory((ushort)(_regs.State.SP + 1), _regs.State.H);
+            // The high byte is written first, and the cycles are 19 (4, 3, 4, 3, 5) (Zilog p. 127). The addresses
+            // in the T-states without a data move are from Sinclair Wiki, "Contended memory": sp:3, sp+1:3,
+            // sp+1:1, sp+1(write):3, sp(write):3, sp(write):1 x 2.
+            ushort sp = _regs.State.SP;
+            ushort spHigh = (ushort)(sp + 1);
+            byte lo = _bus.ReadMemory(sp);
+            byte hi = _bus.ReadMemory(spHigh);
+            Idle(spHigh, 1);
+            _bus.WriteMemory(spHigh, _regs.State.H);
+            _bus.WriteMemory(sp, _regs.State.L);
+            Idle(sp, 2);
             _regs.State.L = lo;
             _regs.State.H = hi;
         }
@@ -260,7 +267,13 @@ namespace RetroCore.CPU.Z80
 
         // ─── Unconditional jumps ───────────────────────────────────────────
         private void OpJP_nn() { _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJR_e()  { _regs.State.PC = (ushort)_regs.fetched!.EffectiveAddress; /* Pre-computed by the fetch pipeline. */ }
+        private void OpJR_e()
+        {
+            // Five T-states to add the displacement, with the address of the displacement byte on the bus
+            // (Zilog p. 265: 12 (4, 3, 5); Sinclair Wiki, "Contended memory": pc+1:1 x 5).
+            Idle(LastByteAddress, 5);
+            _regs.State.PC = (ushort)_regs.fetched!.EffectiveAddress; /* Pre-computed by the fetch pipeline. */
+        }
         private void OpJP_aHL() { _regs.State.PC = HL; }
     }
 }

@@ -194,37 +194,53 @@ namespace RetroCore.CPU.Z80
         // ─── EX (SP),IX/IY ─────────────────────────────────────────────────
         private void DoExSpIdx(bool isIY)
         {
+            // As EX (SP),HL: 23 (4, 4, 3, 4, 3, 5), the high byte written first (Zilog p. 128).
             ushort sp = _regs.State.SP;
+            ushort spHigh = (ushort)(sp + 1);
             byte lo = _bus.ReadMemory(sp);
-            byte hi = _bus.ReadMemory((ushort)(sp + 1));
+            byte hi = _bus.ReadMemory(spHigh);
+            Idle(spHigh, 1);
             ushort ix = GetIX(isIY);
-            _bus.WriteMemory(sp,               (byte)(ix & 0xFF));
-            _bus.WriteMemory((ushort)(sp + 1), (byte)(ix >> 8));
+            _bus.WriteMemory(spHigh, (byte)(ix >> 8));
+            _bus.WriteMemory(sp,     (byte)(ix & 0xFF));
+            Idle(sp, 2);
             SetIX(isIY, (ushort)((hi << 8) | lo));
         }
 
         // ─── (IX+d) addressing — effective-address helper ──────────────────
         private ushort EffIdx(bool isIY) => (ushort)(GetIX(isIY) + _regs.fetched!.DisplacementOperand);
 
+        // The address for an instruction of three bytes, which takes five T-states to add the displacement, with
+        // the address of the displacement byte on the bus: LD r,(IX+d) 19 (4, 4, 3, 5, 3) (Zilog p. 75); Sinclair
+        // Wiki, "Contended memory": pc+2:1 x 5.
+        private ushort EffIdxAfterAdding(bool isIY)
+        {
+            Idle(LastByteAddress, 5);
+            return EffIdx(isIY);
+        }
+
         private void DoLd_r_IdxD(bool isIY, int dstReg)
         {
-            byte v = _bus.ReadMemory(EffIdx(isIY));
+            byte v = _bus.ReadMemory(EffIdxAfterAdding(isIY));
             WriteGpr(dstReg, v);
         }
 
         private void DoLd_IdxD_r(bool isIY, int srcReg)
         {
             byte v = ReadGpr(srcReg);
-            _bus.WriteMemory(EffIdx(isIY), v);
+            _bus.WriteMemory(EffIdxAfterAdding(isIY), v);
         }
 
         private void DoLd_IdxD_n(bool isIY)
         {
             // Two-operand encoding: DD 36 d n. The fetch pipeline stopped at
             // d (Displacement8). Pull n inline from PC.
+            // The displacement is added while n is read, and that read is two T-states longer: 19 (4, 4, 3, 5, 3)
+            // (Zilog p. 86); Sinclair Wiki, "Contended memory": pc+2:3, pc+3:3, pc+3:1 x 2.
             ushort ea = EffIdx(isIY);
-            byte n = _cpu.Bus.ReadMemory(_regs.State.PC);
+            byte n = _cpu.ReadProgramByte(_regs.State.PC);
             _regs.State.PC = (ushort)(_regs.State.PC + 1);
+            Idle(LastByteAddress, 2);
             _bus.WriteMemory(ea, n);
         }
 
@@ -233,14 +249,15 @@ namespace RetroCore.CPU.Z80
 
         private void DoAluIdx(bool isIY, ByteAluOp op)
         {
-            byte v = _bus.ReadMemory(EffIdx(isIY));
+            byte v = _bus.ReadMemory(EffIdxAfterAdding(isIY));
             op(v);
         }
 
         private void DoIncDecIdx(bool isIY, bool isInc)
         {
-            ushort ea = EffIdx(isIY);
+            ushort ea = EffIdxAfterAdding(isIY);
             byte v = _bus.ReadMemory(ea);
+            Idle(ea, 1);   // 23 (4, 4, 3, 5, 4, 3): the read is one T-state longer (Zilog p. 168)
             byte result = isInc ? AluInc8(v) : AluDec8(v);
             _bus.WriteMemory(ea, result);
         }

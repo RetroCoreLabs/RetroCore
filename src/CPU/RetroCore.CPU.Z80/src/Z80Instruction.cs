@@ -89,6 +89,13 @@ namespace RetroCore.CPU.Z80
         public bool Undocumented { get; internal set; }
 
         /// <summary>
+        /// Gets the T-states that follow the fetch of the opcode before anything else is done, with I and R on the
+        /// address bus: INC ss has two, ADD HL,ss seven, PUSH one. They are part of <see cref="InstructionBase.Cycles"/>,
+        /// and are run as cycles of their own when the machine has given the CPU an <see cref="IZ80BusClock"/>.
+        /// </summary>
+        public byte IdleAfterFetch { get; internal set; }
+
+        /// <summary>
         /// Construct a Z80 instruction descriptor. Cycle count and operand kind
         /// are caller-provided — the concrete instruction-set builder looks
         /// both up from the per-prefix cycle table (pastraiser reference).
