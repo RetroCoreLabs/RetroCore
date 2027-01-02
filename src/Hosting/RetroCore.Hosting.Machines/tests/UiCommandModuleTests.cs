@@ -180,7 +180,7 @@ namespace RetroCore.Hosting.Machines.Tests
                 "ui.iec.bytes commands", "ui.iec.bytes data", "ui.iec.lines in", "ui.iec.lines later", "ui.iec.close",
                 "ui.bus.view records", "ui.bus.view story", "ui.bus.freeze on", "ui.bus.transfer 12", "ui.bus.transfer newest", "ui.bus.problem",
                 "ui.bus.detail LINES", "ui.bus.time whole", "ui.bus.show --device 3 --errors --find READ", "ui.bus.show",
-                "ui.bus.filter kind:bytes -command:unlisten text:\"READ ERROR\"", "ui.bus.filter", "ui.bus.filter --story device:8 -result:ok",
+                "ui.bus.filter kind:bytes -command:unlisten text:\"READ ERROR\"", "ui.bus.filter", "ui.bus.filter --story device:8 -result:ok", "ui.bus.filter --story -result:ok", "ui.bus.filter -kind:lines",
             };
             for (int i = 0; i < good.Length; i++) r.Dispatcher.InvokeText(good[i], r.Context);
             Assert.That(sink.Errors, Is.Empty);
@@ -191,7 +191,7 @@ namespace RetroCore.Hosting.Machines.Tests
                 "iec ShowCommands 0", "iec ShowData 0", "iec ZoomIn 0", "iec Later 0", "iec Close 0",
                 "bus ShowRecords ", "bus ShowStory ", "bus Freeze on", "bus Transfer 12", "bus Transfer 0", "bus NextProblem ",
                 "bus Detail lines", "bus Time whole", "bus show 3 True READ", "bus show -1 False ",
-                "bus filter records [kind:bytes -command:unlisten text:\"READ ERROR\"]", "bus filter records []", "bus filter story [device:8 -result:ok]",
+                "bus filter records [kind:bytes -command:unlisten text:\"READ ERROR\"]", "bus filter records []", "bus filter story [device:8 -result:ok]", "bus filter story [-result:ok]", "bus filter records [-kind:lines]",
             }));
 
             string[] wrong = { "ui.bus.view both", "ui.iec.transfer 0", "ui.iec.transfer x", "ui.iec.show --device 31", "ui.iec.show --channel 16", "ui.iec.bytes all", "ui.iec.lines up", "ui.bus.freeze maybe", "ui.bus.transfer 0", "ui.bus.detail all", "ui.bus.time back", "ui.bus.show --device -2" };

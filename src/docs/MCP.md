@@ -123,7 +123,9 @@ text:"READ ERROR"          events whose words hold this text
 
 The same words are used in two places. `bus_trace_filter` sets what is **recorded**: what it leaves
 out is never stored. `show` on `bus_trace_dump`, `bus_read` and `bus_follow` sets what is **given**
-of what was recorded, and changes nothing in the recording.
+of what was recorded, and changes nothing in the recording. `show` on `bus_transfers` does the same
+for the pieces of work, in words that are the same on every bus: `device:`, `channel:`,
+`result:ok,failed,note,going`, `bytes:`, `block:` and `text:"words"`.
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -132,6 +134,8 @@ of what was recorded, and changes nothing in the recording.
 | `bus_filter_load` | `bus`, `name` | Records with a saved filter |
 | `bus_filter_list` | `bus`, `json` | The saved filters |
 | `bus_filter_delete` | `bus`, `name` | Takes a saved filter away |
+
+[Filtering the bus monitor](Bus_Filter.md) has the words of every bus and pictures of the window.
 
 A saved filter is for a kind of bus: one saved on the IEC bus of a Commodore 64 is there on a
 Commodore 128 too. Give `@name` as `show` to look through a saved filter. The Bus Activity window
@@ -164,7 +168,7 @@ An event can also be written in the filter words of the bus: `kind:irq -irq:5` o
 
 | Tool | Arguments | What it does |
 |---|---|---|
-| `bus_transfers` | `bus`, `count` (20), `errors`, `json` | Each LOAD, SAVE, directory and disk command with its result. Start here when a LOAD fails |
+| `bus_transfers` | `bus`, `count` (20), `errors`, `show`, `json` | Each LOAD, SAVE, directory and disk command with its result. Start here when a LOAD fails |
 | `bus_transfer` | `bus`, `number`, `bytes`, `json` | One of them step by step, with its data if you ask |
 | `bus_lines` | `bus`, `json` | Which lines are low now, and which device holds them |
 | `iec_state` | `device`, `json` | Each device: its disk, and for a drive with its real ROM the head, motor and lights |

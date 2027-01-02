@@ -46,6 +46,7 @@ namespace RetroCore.Desktop.Controls
         private BusFilterStore? _store;
         private string _applied = string.Empty;
         private bool _syncing;
+        private MenuFlyout? _openMenu;
 
         /// <summary>Told the filter the user made.</summary>
         /// <param name="text">The filter; empty to show everything.</param>
@@ -73,9 +74,9 @@ namespace RetroCore.Desktop.Controls
             _text.LostFocus += (_, _) => ApplyTyped();
 
             _add = Choice("Add", "Pick what to show only, or what to hide, from the words there are");
-            _add.Click += (_, _) => AddMenu().ShowAt(_add);
+            _add.Click += (_, _) => OpenAddMenu();
             _saved = Choice("Saved", "Use a saved filter, or save this one under a name");
-            _saved.Click += (_, _) => SavedMenu().ShowAt(_saved);
+            _saved.Click += (_, _) => OpenSavedMenu();
             _clear = Choice("Show all", "Take the filter away: everything is shown again");
             _clear.Click += (_, _) => Text = string.Empty;
             _record = Choice("Record only this", "Make this the filter of what the bus records, so its store is not filled with the rest");
@@ -253,12 +254,32 @@ namespace RetroCore.Desktop.Controls
             return gone;
         }
 
+        /// <summary>Opens the "Add" menu, as a click on its button does.</summary>
+        public void OpenAddMenu() => Open(AddMenu(), _add);
+
+        /// <summary>Opens the "Saved" menu, as a click on its button does.</summary>
+        public void OpenSavedMenu() => Open(SavedMenu(), _saved);
+
+        /// <summary>Closes the menu of the row that is open, if one is.</summary>
+        public void CloseMenu()
+        {
+            _openMenu?.Hide();
+            _openMenu = null;
+        }
+
         /// <summary>Opens the row that asks for a name to save the filter under.</summary>
         public void AskName()
         {
             _name.Text = string.Empty;
             _saveRow.IsVisible = true;
             _name.Focus();
+        }
+
+        private void Open(MenuFlyout menu, Control at)
+        {
+            CloseMenu();
+            _openMenu = menu;
+            menu.ShowAt(at);
         }
 
         private static Button Choice(string words, string tip)

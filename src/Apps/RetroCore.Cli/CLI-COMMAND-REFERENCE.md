@@ -267,7 +267,7 @@ Options:
 
 ### `bus.transfers`
 
-List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.
+List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. --show gives only the transfers a filter shows, in words that are the same on every bus: bus.transfers iec --show "device:8 -result:ok" (device:, channel:, result:ok,failed,note,going, bytes:, block:, text:"words"; a minus sign in front hides; @name is a filter saved from the story of the Bus Activity window). Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.
 
 Arguments:
 
@@ -277,6 +277,7 @@ Arguments:
 Options:
 
  - `--errors` — Only transfers that went wrong.
+ - `--show` — Give only the transfers this filter shows, e.g. "device:8 -result:ok", or @name of a saved filter for transfers.
  - `--json` — Answer in JSON.
 
 ### `bus.wait`

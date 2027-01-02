@@ -310,6 +310,19 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(_ctx.Sink.Errors[1], Does.Contain("trace is off").And.Contain("bus.trace on iec"));
         }
 
+        /// <summary>A filter whose first term has a minus sign is saved as it is written, not read as an option.</summary>
+        [Test]
+        public void AFilterThatStartsWithAMinusSign_IsSaved()
+        {
+            Run("bus.filter.save iec no-lines -kind:lines");
+            Assert.That(_ctx.Sink.Errors, Is.Empty);
+            _ctx.Sink.Lines.Clear();
+
+            Run("bus.filter.list iec");
+
+            Assert.That(string.Join("\n", _ctx.Sink.Lines), Does.Contain("no-lines").And.Contain("-kind:lines"));
+        }
+
         private void Run(string line) => _dispatcher.InvokeText(line, _ctx);
 
         private void Load(string name)

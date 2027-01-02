@@ -50,6 +50,9 @@ namespace RetroCore.Desktop.Controls
         private readonly CheckBox _follow;
         private readonly BusFilterBar _filterBar;
         private readonly BusFilterBar _storyFilterBar;
+        private readonly Button _storyFilterChoice;
+        private bool _storyFilterOpen;
+        private MenuFlyout? _lineMenu;
         private readonly bool _recordsOnly;
         private string _storyError = string.Empty;
         private readonly WrapPanel _kinds;
@@ -151,6 +154,10 @@ namespace RetroCore.Desktop.Controls
             _follow = new CheckBox { Content = "follow the newest", VerticalAlignment = VerticalAlignment.Center };
             ToolTip.SetTip(_follow, "Show the details of each new transfer as it comes. Choosing one in the list switches this off.");
             _follow.IsCheckedChanged += (_, _) => Ask();
+            // The filter row of the story costs a line of the list, so it is there only when asked for or in use:
+            // at the window's smallest size the story needs the room.
+            _storyFilterChoice = Choice("Filter", "Show only, or hide, transfers by device, result, bytes, block or words");
+            _storyFilterChoice.Click += (_, _) => IsStoryFilterOpen = !IsStoryFilterOpen;
 
             WrapPanel bar = new WrapPanel { ItemSpacing = 8, LineSpacing = 4 };
             StackPanel views = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -165,6 +172,7 @@ namespace RetroCore.Desktop.Controls
                 bar.Children.Add(_channel);
             }
             bar.Children.Add(_problems);
+            bar.Children.Add(_storyFilterChoice);
             bar.Children.Add(_follow);
 
             _kinds = new WrapPanel { ItemSpacing = 12, LineSpacing = 2 };
@@ -289,6 +297,21 @@ namespace RetroCore.Desktop.Controls
         /// </summary>
         public BusFilterBar StoryFilter => _storyFilterBar;
 
+        /// <summary>
+        /// Gets or sets whether the filter row of the story is shown. It always is while a filter is in use or was
+        /// refused, so what narrows the list is never out of sight.
+        /// </summary>
+        public bool IsStoryFilterOpen
+        {
+            get => _storyFilterOpen || _storyFilterBar.Text.Length > 0 || _storyError.Length > 0;
+            set
+            {
+                _storyFilterOpen = value;
+                if (!value) _storyFilterBar.Text = string.Empty;
+                Ask();
+            }
+        }
+
         /// <summary>Gets whether there is no story, only records: the page of a bus that tells no transfers.</summary>
         public bool IsRecordsOnly => _recordsOnly;
 
@@ -303,6 +326,32 @@ namespace RetroCore.Desktop.Controls
             BusStoryLine? story = _story.LineAt(index).Story;
             if (story?.First != null) BusTransferShown.TermsOf(story.First, terms);
             return terms;
+        }
+
+        /// <summary>Opens the menu of a record, as a right-click on it does.</summary>
+        /// <param name="index">The line in the list of records, 0 for the first shown.</param>
+        public void OpenRecordMenu(int index)
+        {
+            List<string> terms = new List<string>();
+            TermsOf(_records.LineAt(index), terms);
+            ShowTermsMenu(terms, _filterBar, _records, false);
+        }
+
+        /// <summary>Closes the menu of a line that is open, if one is.</summary>
+        public void CloseLineMenu()
+        {
+            _lineMenu?.Hide();
+            _lineMenu = null;
+        }
+
+        /// <summary>Opens the menu of a line of the story, as a right-click on it does.</summary>
+        /// <param name="index">The line in the story, 0 for the first shown.</param>
+        public void OpenStoryMenu(int index)
+        {
+            List<string> terms = new List<string>();
+            BusStoryLine? story = _story.LineAt(index).Story;
+            if (story?.First != null) BusTransferShown.TermsOf(story.First, terms);
+            ShowTermsMenu(terms, _storyFilterBar, _story, false);
         }
 
         /// <summary>
@@ -426,6 +475,9 @@ namespace RetroCore.Desktop.Controls
             _device.IsVisible = !_showRecords;
             _problems.IsVisible = !_showRecords;
             _follow.IsVisible = !_showRecords;
+            _storyFilterChoice.IsVisible = !_showRecords;
+            _storyFilterBar.IsVisible = IsStoryFilterOpen;
+            _storyFilterChoice.Classes.Set("chosen", IsStoryFilterOpen);
             _problems.Classes.Set("chosen", _filter.ErrorsOnly);
             _problemsWords.Text = "Problems " + Number(_problemCount);
             AutomationProperties.SetName(_problems, _problemsWords.Text);
@@ -672,13 +724,16 @@ namespace RetroCore.Desktop.Controls
         {
             List<string> terms = new List<string>();
             TermsOf(line, terms);
-            ShowTermsMenu(terms, _filterBar, at);
+            ShowTermsMenu(terms, _filterBar, at, true);
         }
 
-        private static void ShowTermsMenu(List<string> terms, BusFilterBar bar, Control at)
+        // At the pointer for a right-click; over the list when it is opened without one.
+        private void ShowTermsMenu(List<string> terms, BusFilterBar bar, Control at, bool atPointer)
         {
             if (terms.Count == 0) return;
-            MenuFlyout menu = new MenuFlyout();
+            CloseLineMenu();
+            MenuFlyout menu = new MenuFlyout { Placement = atPointer ? PlacementMode.Pointer : PlacementMode.Center };
+            _lineMenu = menu;
             for (int sign = 0; sign < 2; sign++)
             {
                 if (sign == 1) menu.Items.Add(new Separator());
@@ -690,7 +745,7 @@ namespace RetroCore.Desktop.Controls
                     menu.Items.Add(item);
                 }
             }
-            menu.ShowAt(at, true);
+            menu.ShowAt(at, atPointer);
         }
 
         // "Show only" and "Hide" for what the transfer under the pointer holds.
@@ -698,7 +753,7 @@ namespace RetroCore.Desktop.Controls
         {
             List<string> terms = new List<string>();
             if (line.Story?.First != null) BusTransferShown.TermsOf(line.Story.First, terms);
-            ShowTermsMenu(terms, _storyFilterBar, at);
+            ShowTermsMenu(terms, _storyFilterBar, at, true);
         }
 
         private static void TermsOf(BusListLine line, List<string> terms)

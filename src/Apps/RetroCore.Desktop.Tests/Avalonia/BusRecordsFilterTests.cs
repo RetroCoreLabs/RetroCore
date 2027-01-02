@@ -308,11 +308,20 @@ namespace RetroCore.Desktop.Tests.Avalonia
             int all = area.Story.Texts.Count;
             Assert.That(all, Is.EqualTo(3), string.Join(" | ", area.Story.Texts));
             Assert.That(area.StoryFilter.AddChoices, Is.EqualTo(new[] { "result:ok", "result:failed", "result:note", "result:going" }));
+            Assert.That(area.IsStoryFilterOpen, Is.False, "the row is not there until it is asked for");
+            Assert.That(area.StoryFilter.IsVisible, Is.False);
+            ButtonIn(area, "Filter").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            BusWindowParts.Refresh(_window);
+            Assert.That(area.StoryFilter.IsVisible, Is.True);
+            ButtonIn(area, "Filter").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            BusWindowParts.Refresh(_window);
+            Assert.That(area.StoryFilter.IsVisible, Is.False);
 
             Assert.That(_window.SetStoryFilter("device:8"), Is.True);
             Assert.That(area.Story.Texts, Has.Count.EqualTo(2), string.Join(" | ", area.Story.Texts));
             Assert.That(area.Story.Texts, Has.None.Contain("\"B\""));
             Assert.That(_window.StateText, Does.Contain("story filter: device:8"));
+            Assert.That(area.StoryFilter.IsVisible, Is.True, "a filter in use is never out of sight");
 
             area.StoryFilter.Add("-result:ok");
             BusWindowParts.Refresh(_window);
@@ -377,9 +386,11 @@ namespace RetroCore.Desktop.Tests.Avalonia
             return area;
         }
 
-        private static Button ButtonOf(BusStoryArea area, string words)
+        private static Button ButtonOf(BusStoryArea area, string words) => ButtonIn(area.RecordsFilter, words);
+
+        private static Button ButtonIn(Control part, string words)
         {
-            List<Button> buttons = BusWindowParts.Of<Button>(area.RecordsFilter);
+            List<Button> buttons = BusWindowParts.Of<Button>(part);
             for (int i = 0; i < buttons.Count; i++)
             {
                 if (buttons[i].Content as string == words)
@@ -387,7 +398,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                     return buttons[i];
                 }
             }
-            Assert.Fail("The filter row has no button '" + words + "'.");
+            Assert.Fail("There is no button '" + words + "'.");
             return null!;
         }
 
