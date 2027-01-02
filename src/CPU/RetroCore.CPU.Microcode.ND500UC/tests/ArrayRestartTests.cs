@@ -74,7 +74,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         // The number of page faults, and all data when the program is at its end.
-        private static byte[] Run(ushort opcode, uint function, uint[] block, bool missing, bool between, out int faults)
+        private static byte[] Run(ushort opcode, uint function, uint[] block, bool missing, bool between, out int faults, uint[]? a = null, uint[]? b = null)
         {
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -118,6 +118,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 memory.Write(Moved * 2048 + A + i * 4, 4, F((i & 1) == 0 ? i + 1.5 : -0.25 * i));
                 memory.Write(Moved * 2048 + B + i * 4, 4, F((i % 3) == 0 ? -2.5 - i : i + 0.5));
                 memory.Write(Moved * 2048 + C + i * 4, 4, F(100 + i));
+            }
+
+            // A function that needs numbers of a kind of its own gets them in the place of the ones above.
+            for (uint i = 0; a != null && i < a.Length; i++)
+            {
+                memory.Write(Moved * 2048 + A + i * 4, 4, a[i]);
+            }
+
+            for (uint i = 0; b != null && i < b.Length; i++)
+            {
+                memory.Write(Moved * 2048 + B + i * 4, 4, b[i]);
             }
 
             // The other process has something else in every register, and an instruction that does not exist.
@@ -220,6 +231,67 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(none, Is.Zero);
             Compare(Run(0xFF4F, function, block, true, false, out int count), expected, count, faults, "");
             Compare(Run(0xFF4F, function, block, true, true, out count), expected, count, faults, ", with another process in between");
+        }
+
+        /// <summary>
+        /// The same with and without page faults, for the functions that take places or pairs and so need numbers of their own: the two
+        /// interpolations and the expansion. Each has a way of its own past its first words when it is started again (014717B, 015021B, 015225B).
+        /// </summary>
+        /// <param name="name">
+        /// The function.
+        /// </param>
+        /// <param name="faults">
+        /// The number of page faults.
+        /// </param>
+        [TestCase("linear interpolation", 3)]
+        [TestCase("sinc interpolation", 3)]
+        [TestCase("expand", 2)]
+        public void GoesOnWhereItWas_WithNumbersOfItsOwn(string name, int faults)
+        {
+            uint function;
+            uint[] block;
+            uint[] a = new uint[N];
+            for (int i = 0; i < a.Length; i++)
+            {
+                a[i] = F((i + 1) * (i + 1));
+            }
+
+            // Places that go up, one that goes down, one between two eighths and one above the table.
+            uint[] b = [F(5.5), F(6.5), F(4.5), F(6.5), F(5.25), F(4.75), F(9.5), F(3.125), F(1.5), F(7.875), F(12), F(2)];
+            switch (name)
+            {
+                case "linear interpolation":
+                    function = 0x24;
+                    block = [A, B, C, 10, N];
+                    break;
+                case "sinc interpolation":
+                    function = 0x25;
+                    block = new uint[5 + 7 * 16];
+                    block[0] = A;
+                    block[1] = B;
+                    block[2] = C;
+                    block[3] = 10;
+                    block[4] = N;
+                    for (int row = 0; row < 7; row++)
+                    {
+                        for (int i = 0; i < 8; i++)
+                        {
+                            block[5 + row * 16 + i] = F(i == 3 ? 1 - (row + 1) / 8.0 : i == 4 ? (row + 1) / 8.0 : 0);
+                        }
+                    }
+
+                    break;
+                default:
+                    function = 0x2A;
+                    block = [A, C, 8, Frame + 0x400];
+                    a = [F(1), F(10), F(4), F(40), F(9), F(65), F(12), F(80)];
+                    break;
+            }
+
+            byte[] expected = Run(0xFF4F, function, block, false, false, out int none, a, b);
+            Assert.That(none, Is.Zero);
+            Compare(Run(0xFF4F, function, block, true, false, out int count, a, b), expected, count, faults, "");
+            Compare(Run(0xFF4F, function, block, true, true, out count, a, b), expected, count, faults, ", with another process in between");
         }
 
         private static void Compare(byte[] result, byte[] expected, int count, int faults, string how)
