@@ -235,7 +235,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // second access hits the TSB entry the REAL walker wrote.
             Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(1), "one TSB miss (the first operand probe)");
             Assert.That(cpu.Regs.Dmm.TsbHits, Is.GreaterThanOrEqualTo(2), "the retry + the second operand hit");
-            Assert.That(cpu.Regs.Dmm.Locked, Is.False, "the D,DTSB write unlocked the channel");
+            Assert.That(cpu.Regs.Dmm.Locked, Is.False, "the walker ended the blocking (bit 3 of control register 1)");
 
             // The REAL walker executed: the data-walk head, the capability read,
             // the single-index sub and the TSB write word.

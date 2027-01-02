@@ -96,7 +96,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             probe.Translate(firstLa, false, false, out _);
             slot = probe.PresentedIndex;
             probe.Con1Write(0xF8);
-            probe.TsbWrite(0);                      // unlock (throwaway entry)
+            probe.TsbWrite(0);                      // a throwaway entry
             for (uint page = 1; page < 1024; page++)
             {
                 uint la = page * 2048 + (firstLa & 0x7FF);
@@ -138,7 +138,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 "an EMPTY hashed slot is not a collision - the sequential section is not accessed");
             Assert.That(dmm.SequentialMisses, Is.Zero);
             dmm.Con1Write(0xF8);
-            dmm.TsbWrite(0x0C);                     // map it (page 12), unlocks
+            dmm.TsbWrite(0x0C);                     // map it (page 12)
 
             Assert.That(dmm.Translate(FirstLa, false, false, out uint phys), Is.EqualTo(MmsResult.Hit));
             Assert.That(phys, Is.EqualTo(0x0Cu * 2048 + 0x20));
@@ -222,7 +222,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             dmm.Stsb = 0;
             Assert.That(dmm.Translate(secondLa, false, false, out _), Is.EqualTo(MmsResult.Fault),
                 "STSB = 0 means an empty sequential buffer - nothing is searched");
-            // Unlock WITHOUT writing a TSB entry (a D,xTSB here would overwrite
+            // End the blocking WITHOUT writing a TSB entry (a D,xTSB here would overwrite
             // the hashed slot with the colliding tag): 370B in control register 1,
             // whose bit 3 ends the blocking, as 011342B does it.
             dmm.Con1Write(0xF8);

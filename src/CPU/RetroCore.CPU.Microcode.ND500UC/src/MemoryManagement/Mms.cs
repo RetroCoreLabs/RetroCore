@@ -1191,9 +1191,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// permitted", NEC-01 §3.17.8.11; the walker composed them at
         /// 012135-012137 as the COMPLEMENT of capability bits 15-14 - the
         /// "microprogram moves the capability WPM bit into the TSB WPM-bit"
-        /// mechanism of ND-05.020.01 Table 12) - and UNLOCKS the channel
+        /// mechanism of ND-05.020.01 Table 12) - and sets the fault bits back
         /// ("Locked bits are unlocked when ... the TSB is written into",
-        /// NEC-01 §3.17.8.2).
+        /// NEC-01 §3.17.8.2). It does not end the blocking of the channel: only
+        /// bit 3 of control register 1 does that (5017 sheet 6, 17F).
         /// </summary>
         public void TsbWrite(uint value)
         {

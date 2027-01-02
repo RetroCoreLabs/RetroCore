@@ -132,7 +132,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int DselIdomr = 0x319;        // D,IDOMR    = 1431B
         internal const int DselIadom = 0x31A;        // D,IADOM    = 1432B
         internal const int DselIcseg = 0x31B;        // D,ICSEG    = 1433B
-        internal const int DselItsb = 0x31D;         // D,ITSB     = 1435B (TSB page write - unlocks)
+        internal const int DselItsb = 0x31D;         // D,ITSB     = 1435B (TSB page write)
         internal const int DselIwipgu = 0x31E;       // D,IWIPGU   = 1436B (WIP/PGU broadside write-back -
                                                      // milestone 12; def json row 798 between ITSB and ISTSB)
         internal const int DselIstsb = 0x31F;        // D,ISTSB    = 1437B (sequential-TSB top)

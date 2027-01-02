@@ -297,7 +297,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(dmm.Translate(DataLa, false, false, out _), Is.EqualTo(MmsResult.Fault),
                 "data page must be ALT-only");
             dmm.Con1Write(0xF8);
-            dmm.TsbWrite(DataPhys >> 11);           // (unlock; the stray entry is harmless - different tag)
+            dmm.TsbWrite(DataPhys >> 11);           // (the stray entry is harmless - different tag)
             long missesBefore = dmm.TsbMisses;
 
             // `W1 := ALT(local-indirect)` with B = 0 and displacement = PointerLa:

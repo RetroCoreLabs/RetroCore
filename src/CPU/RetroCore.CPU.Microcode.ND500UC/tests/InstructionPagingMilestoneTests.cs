@@ -190,7 +190,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Exactly one instruction-side walk (all bytes share page 3).
             Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(1), "one ITSB miss (the first fetch)");
             Assert.That(cpu.Regs.Imm.TsbHits, Is.GreaterThan(0), "the restart + later fetches hit");
-            Assert.That(cpu.Regs.Imm.Locked, Is.False, "the D,ITSB write unlocked the channel");
+            Assert.That(cpu.Regs.Imm.Locked, Is.False, "the walker ended the blocking (bit 3 of control register 1)");
             Assert.That(cpu.Regs.Dmm.TsbMisses, Is.Zero, "data side physical - no data walks");
 
             // The REAL instruction walker executed: head, program-capability

@@ -317,7 +317,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(dmm.Translate(La, false, false, out _), Is.EqualTo(MmsResult.Fault), "normal miss");
             Assert.That((dmm.Sts & MmsChannel.StsPamt), Is.Not.Zero, "normal fault: PAMT = 1");
             dmm.Con1Write(0xF8);
-            dmm.TsbWrite(NormPhys >> 11);           // normal entry (unlocks)
+            dmm.TsbWrite(NormPhys >> 11);           // normal entry
             Assert.That(dmm.Translate(La, false, true, out _), Is.EqualTo(MmsResult.Fault), "ALT miss (ADOM tag)");
             Assert.That((dmm.Sts & MmsChannel.StsPamt), Is.Zero, "ALT fault: PAMT = 0");
             dmm.Con1Write(0xF8);

@@ -54,9 +54,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// measuring nothing. The first draft of this file did exactly that.
         ///
         /// The real sequence, which this mirrors: the first <c>Translate</c> misses and FAULTS,
-        /// which latches the presented slot and tag; <c>TsbWrite</c> then installs the entry at
-        /// that slot with that tag and UNLOCKS the channel (NEC-01 3.17.8.2, "Locked bits are
-        /// unlocked when ... the TSB is written into"); the second <c>Translate</c> hits.
+        /// which latches the presented slot and tag and blocks the channel; 370B in control register 1
+        /// ends the blocking (bit 3); <c>TsbWrite</c> installs the entry at that slot with that tag;
+        /// the second <c>Translate</c> hits.
         /// </remarks>
         private static MmsChannel MappedChannel(uint la, uint cseg)
         {
@@ -72,7 +72,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 "an empty TSB must fault first - that fault is what latches the slot and tag");
 
             ch.Con1Write(0xF8);
-            ch.TsbWrite(Page);                  // installs at the presented slot, unlocks
+            ch.TsbWrite(Page);                  // installs at the presented slot
             return ch;
         }
 
