@@ -156,10 +156,8 @@ namespace RetroCore.CPU.Intelx86
         // The operand size an instruction starts with when the code segment
         // is not a 32-bit one: BeginInstruction takes _defaultOperandSize and
         // uses 4 instead for a 32-bit code segment in protected mode on the
-        // 80386+. Both fields are 2 on every silicon variant.
-        // _defaultAddressSize is read nowhere.
+        // 80386+. The field is 2 on every silicon variant.
         private readonly byte _defaultOperandSize = 2;
-        private readonly byte _defaultAddressSize = 2;
 
         /// <summary>
         /// The processor this CPU was constructed as: any <see cref="CpuLevel"/>, from the 8086

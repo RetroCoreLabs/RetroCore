@@ -144,13 +144,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.InnerStackCplPlusOne = 0;
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static bool IsFaultVector(byte vector) =>
-            vector == VectorInvalidOpcode || vector == VectorDoubleFault ||
-            vector == VectorInvalidTss || vector == VectorSegmentNotPresent ||
-            vector == VectorStackFault || vector == VectorGeneralProtection ||
-            vector == VectorPageFault || vector == VectorAlignmentCheck;
-
         /// <summary>
         /// The Intel SDM Vol 3A §6.15 Table 6-4 class
         /// of an exception vector, as a <c>CpuState8086.FaultClass*</c> value.
