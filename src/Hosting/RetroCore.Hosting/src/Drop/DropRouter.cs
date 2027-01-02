@@ -101,11 +101,16 @@ namespace RetroCore.Hosting.Drop
             }
 
             bool ok = false;
+            string problem = string.Empty;
             string note = string.Empty;
-            engine.Invoke(() => ok = ProgramFileLoader.TryLoad(machine, action.Path, autoRun: true, out _, out note));
+            engine.Invoke(() => ok = ProgramFileLoader.TryLoad(machine, action.Path, autoRun: true, out problem, out note));
             if (!ok)
             {
-                return (false, "Failed to load " + System.IO.Path.GetFileName(action.Path) + ".");
+                // The machine's own reason when it gives one, the same sentence machine.load prints (a saved game of
+                // the 128 dropped on a 48K). The file is named here, so the loader's lead that names it is left out.
+                string reason = ProgramFileLoader.ReasonOf(action.Path, problem);
+                string failed = "Failed to load " + System.IO.Path.GetFileName(action.Path) + ".";
+                return (false, reason.Length > 0 ? failed + " " + reason : failed);
             }
 
             // What the machine says about the file it took goes into the status line with the warning sign, as the

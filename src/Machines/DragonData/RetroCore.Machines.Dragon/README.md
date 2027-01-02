@@ -100,6 +100,27 @@ device **2049** (swapping to disk over DriveWire uses the same numbering).
   the MOOH cartridge below. The NX32 card above does not use them yet.
 - ✅ The **becker / DriveWire** port is modelled on the Dragon 32 and the Dragon 64 (see "Becker port" below).
 
+## Quick load of tapes
+
+The setting **quick-load** (tab "Media", off by default) makes a `.cas` tape load far faster. The ROM's waiting for the
+tape motor, its search for the leader and its reading of bits and bytes are done in one step each; the tape is moved on
+by the time the ROM would have used, and the program still gets every byte from the tape signal. A program with its own
+tape routines loads at real speed. The routines are found from the ROM itself and compared with the
+Dragon ROM listing, in both ROMs of the Dragon 64; a ROM with other bytes there loads at real speed and the log says so.
+
+| CLOADM of 16 KB | time of the machine |
+|---|---|
+| quick load off | 86.3 s |
+| only the bit read in one step | 5.0 s |
+| all four routines | 0.9 s |
+
+While the debugger has a breakpoint or a trace, the ROM runs these routines itself, so a breakpoint inside them stops
+the machine (`tests/DragonQuickLoadStepTests.cs`).
+
+```
+machine.start dragon32 --args "--quick-load=true"
+```
+
 ## Colours
 
 The colours are worked out from the voltages in Motorola's data sheet of the video chip (see the README of

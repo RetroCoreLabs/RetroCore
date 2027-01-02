@@ -128,13 +128,13 @@ namespace RetroCore.Machines.Base
             }
             catch (InvalidDataException ex)
             {
-                reason = ". " + ex.Message;
+                reason = ex.Message;
             }
             catch (System.InvalidOperationException ex)
             {
-                reason = ". " + ex.Message;
+                reason = ex.Message;
             }
-            problem = "Failed to load program: " + path + reason;
+            problem = ProgramFileLoader.Refusal(path, reason);
             return false;
         }
     }

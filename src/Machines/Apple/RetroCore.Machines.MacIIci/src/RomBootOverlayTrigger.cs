@@ -35,9 +35,13 @@ namespace RetroCore.Machines.MacIIci
     /// read; a PC-only check would not see it.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // The ROM at $4000 0000: Guide to the Macintosh Family Hardware, second edition, figure 3-8 (page 142).
+    // How the overlay ends is not told for the IIci in that book. For the Macintosh II, which it calls the same "in most
+    // respects" (page 141), it says the software ends it "by setting low the Overlay signal from VIA1" (page 135). That the
+    // first read of the ROM ends it here rests on the code.
     [Chip(0,
         Name = "ROM (ends the start-up overlay)",
-        Description = "The ROM at its own address; the first read from it switches off the overlay that shows the ROM at the bottom of memory after a reset.")]
+        Description = "The ROM at its own address, $40000000; here the first read from it switches off the overlay that shows the ROM at the bottom of memory after a reset.")]
     internal sealed class RomBootOverlayTrigger : IMemoryDevice
     {
         readonly byte[] _bytes;

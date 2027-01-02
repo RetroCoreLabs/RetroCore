@@ -23,6 +23,9 @@ namespace RetroCore.Machines.ZXSpectrum.Memory
     /// exactly as the real hardware behaves.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // 128 KB of RAM "organised as eight 16K byte pages", and bits B2 to B0 of the bank register IC31 at 7FFD, which pick "the
+    // page occupying the top 16K": ZX Spectrum 128 Service Manual, section 1, "Memory Organisation". "Port address 7FFDh
+    // (32765) drives the extra memory": ZX Spectrum +3 manual, chapter 8, part 23.
     [Chip(0,
         Name = "Paged RAM window",
         Description = "A memory window that shows one of several RAM banks; on the ZX Spectrum 128 it is $C000-$FFFF with one of eight banks, picked by port $7FFD.")]

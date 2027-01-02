@@ -45,9 +45,14 @@ namespace RetroCore.Machines.Tiki100.Keyboard
     /// </code>
     /// </summary>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // 8 rows, and a write to the port that starts the reading again at column 0, then one column for each read: "KONTIKI-100
+    // teknisk beskrivelse", revision C, section 3.1 (page 1.8) and table 5 (page 1.9, ports 00-03).
+    // The number of columns is not the same in the two sources: that book says "8 rader og 13 kolonner", and "Tastaturet i
+    // TIKI-100 Rev. C" (Asbjorn Djupdal, 2000) says "8 rader og 12 kolonner" and that 12 reads fetch them all. This class
+    // has 12. So the description names no number of columns.
     [Chip(0,
         Name = "Keyboard matrix",
-        Description = "The key matrix of the TIKI-100, 12 columns by 8 rows, read one column at a time on I/O ports $00-$03.")]
+        Description = "The key matrix of the TIKI-100, 8 rows, read one column at a time on I/O ports $00-$03.")]
     public sealed class KeyboardMapper : MatrixKeyboardBase
     {
         private const int ColumnCount = 12;

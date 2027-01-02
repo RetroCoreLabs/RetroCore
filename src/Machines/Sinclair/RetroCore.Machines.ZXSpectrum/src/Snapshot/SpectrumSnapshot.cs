@@ -17,7 +17,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
     /// Memory is kept as the eight 16 KB banks of the 128K. A 48K machine uses three of them, with the numbers the 128K
     /// gives the same addresses: bank 5 at <c>$4000</c>, bank 2 at <c>$8000</c> and bank 0 at <c>$C000</c> (the zx-state
     /// File Format 1.5, ZXSTRAMPAGE: "For 48k Spectrums ... pages 5, 2 (0x8000 - 0xbfff) and 0 (0xc000 - 0xffff) are
-    /// saved").
+    /// saved"). A 16K machine uses bank 5 alone ("For 16k Spectrums, only page 5 (0x4000 - 0x7fff) is saved").
     /// </remarks>
     public sealed class SpectrumSnapshot
     {
@@ -158,7 +158,8 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public int Border { get; set; }
 
         /// <summary>
-        /// Gets or sets the value last written to port <c>$7FFD</c>, the paging port of the 128K; 0 on a 48K.
+        /// Gets or sets the value last written to port <c>$7FFD</c>, the paging port of the 128 and the +2; 0 on a
+        /// 16K and a 48K.
         /// </summary>
         public byte Port7FFD { get; set; }
 
@@ -191,9 +192,22 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public int FrameTState { get; set; }
 
         /// <summary>
-        /// Gets the bank that is at <c>$C000</c>: the low three bits of <see cref="Port7FFD"/> on a 128K, bank 0 on a 48K.
+        /// Gets a value indicating whether the model has the eight banks and the paging port <c>$7FFD</c>: the
+        /// ZX Spectrum 128 and the ZX Spectrum +2.
         /// </summary>
-        public int TopBank => Model == SpectrumSnapshotModel.Spectrum128K ? Port7FFD & 0x07 : 0;
+        public bool HasPaging => Model == SpectrumSnapshotModel.Spectrum128K || Model == SpectrumSnapshotModel.SpectrumPlus2;
+
+        /// <summary>
+        /// Gets a value indicating whether the model has memory at <c>$4000</c> to <c>$7FFF</c> only: the
+        /// ZX Spectrum 16K.
+        /// </summary>
+        public bool Is16K => Model == SpectrumSnapshotModel.Spectrum16K;
+
+        /// <summary>
+        /// Gets the bank that is at <c>$C000</c>: the low three bits of <see cref="Port7FFD"/> on a machine with paging,
+        /// bank 0 on a 48K, and no bank (-1) on a 16K.
+        /// </summary>
+        public int TopBank => HasPaging ? Port7FFD & 0x07 : Is16K ? -1 : 0;
 
         /// <summary>
         /// Says whether the state holds a memory bank.
@@ -254,7 +268,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// The address, <c>$4000</c> to <c>$FFFF</c>.
         /// </param>
         /// <returns>
-        /// The byte, or 0 for an address in the ROM or in a bank the state does not hold.
+        /// The byte, or 0 for an address in the ROM, in a bank the state does not hold, or above the memory of a 16K.
         /// </returns>
         public byte ReadMemory(int address)
         {
@@ -268,7 +282,8 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// Writes a byte as the processor of the saved machine would.
         /// </summary>
         /// <param name="address">
-        /// The address, <c>$4000</c> to <c>$FFFF</c>; a write below <c>$4000</c> (ROM) does nothing.
+        /// The address, <c>$4000</c> to <c>$FFFF</c>; a write below <c>$4000</c> (ROM) or above the memory of a 16K
+        /// does nothing.
         /// </param>
         /// <param name="value">
         /// The byte.
@@ -286,14 +301,15 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// The address, 0 to <c>$FFFF</c>.
         /// </param>
         /// <returns>
-        /// 5 for <c>$4000</c>, 2 for <c>$8000</c>, <see cref="TopBank"/> for <c>$C000</c>, and -1 for the ROM.
+        /// 5 for <c>$4000</c>, 2 for <c>$8000</c>, <see cref="TopBank"/> for <c>$C000</c>, and -1 for the ROM and for
+        /// the addresses from <c>$8000</c> of a 16K, which has no memory there.
         /// </returns>
         public int BankAt(int address)
         {
             switch ((address >> 14) & 3)
             {
                 case 1: return 5;
-                case 2: return 2;
+                case 2: return Is16K ? -1 : 2;
                 case 3: return TopBank;
                 default: return -1;
             }

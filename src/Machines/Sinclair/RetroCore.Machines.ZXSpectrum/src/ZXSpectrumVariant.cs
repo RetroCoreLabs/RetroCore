@@ -15,7 +15,9 @@ namespace RetroCore.Machines.ZXSpectrum
     /// </summary>
     public enum ZXSpectrumVariant
     {
-        /// <summary>ZX Spectrum 16K (1982) — half-populated 48K board. Follow-up.</summary>
+        /// <summary>
+        /// ZX Spectrum 16K (1982): the 48K with memory at <c>$4000</c> to <c>$7FFF</c> only.
+        /// </summary>
         Spectrum16K,
 
         /// <summary>ZX Spectrum 48K (1982) — the default and the banner-regression target.</summary>
@@ -27,7 +29,10 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <summary>ZX Spectrum 128 "Toastrack" (1985 ES / 1986 UK) — 128 KB bank paging, AY-3-8912, RGB out, improved BASIC.</summary>
         Spectrum128,
 
-        /// <summary>ZX Spectrum +2 (1986) — Amstrad-era 128K with built-in tape deck. Follow-up.</summary>
+        /// <summary>
+        /// ZX Spectrum +2 (1986), made by Amstrad: the 128 with its own two ROMs, a built-in cassette recorder and two
+        /// joystick sockets.
+        /// </summary>
         SpectrumPlus2,
 
         /// <summary>ZX Spectrum +2A (1987) — +3 ROM set, $1FFD special paging. Follow-up.</summary>

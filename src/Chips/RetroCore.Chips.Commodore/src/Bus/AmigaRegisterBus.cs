@@ -44,6 +44,11 @@ namespace RetroCore.Chips.Commodore.Bus
     /// bytes through every area where the board selects them.
     /// </remarks>
     // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    // The registers at $DFF000: Amiga Hardware Reference Manual, third edition, appendix D (the memory map, pages 313 and
+    // 314, "Chip registers") and "CUSTOM equ $DFF000" in its example include file.
+    // 256 registers of one word: the chips have the eight register address lines RGA8 to RGA1 (the same manual, appendix J,
+    // pin lists, pages 379 and 380). That the registers repeat every $200 bytes follows from those eight lines; the manual
+    // does not say it.
     [Chip(0,
         Name = "Custom chip registers $DFF000",
         Description = "The window through which the processor reaches the registers of the Amiga custom chips; the 256 registers repeat every $200 bytes.")]

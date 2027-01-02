@@ -22,10 +22,13 @@ namespace RetroCore.Machines.Sun3.Devices
     /// those values. Software changes it with plain writes (the PROM monitor's q command, the
     /// eeprom program of SunOS).
     /// </remarks>
-    // A real chip on the board, but no document at hand names its maker, part number or year: none is stated.
+    // "The EEPROM device consists of one 2816 type EEPROM providing 2K Bytes of electrically erasable storage": Sun-3
+    // Architecture Manual, version 2.0 (16 May 1985), section 5.9. The manual gives the type of the chip, not its maker or
+    // year: those are not stated.
     [Chip(0,
         Name = "Settings EEPROM (2 KB)",
-        Description = "The EEPROM that holds the settings of the Sun-3 without power: the memory size to test, the boot device, the console and the rest.")]
+        Description = "The EEPROM that holds the settings of the Sun-3 without power: the memory size to test, the boot device, the console and the rest.",
+        PartNumber = "2816")]
     public sealed class Sun3Eeprom : RAM, IBatteryBackedMemory
     {
         // ── Fields ──

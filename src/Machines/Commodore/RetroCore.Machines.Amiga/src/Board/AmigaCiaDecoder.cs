@@ -17,6 +17,9 @@ namespace RetroCore.Machines.Amiga.Board
     // bus; line 13 low selects CIA-B, on the high half; both low selects both. Lines 11 to 8 give the
     // register. Amiga Hardware Reference Manual, appendix F; the decoding is the board's.
     // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    // "CIAA is selected when A12 is low, A13 high; CIAB is selected when A12 is high, A13 low. CIAA communicates on data bits
+    // 7-0, CIAB communicates on data bits 15-8", with A11 to A8 for the register: Amiga Hardware Reference Manual, third
+    // edition, appendix F, "Hardware Connection Details", page 352.
     [Chip(0,
         Name = "CIA address decoder",
         Description = "Board logic that selects the two 8520 chips: address line 12 low for CIA-A on the low half of the data bus, line 13 low for CIA-B on the high half.")]

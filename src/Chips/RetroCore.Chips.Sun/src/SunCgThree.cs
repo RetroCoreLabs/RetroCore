@@ -486,6 +486,8 @@ namespace RetroCore.Chips.Sun
         /// The video memory: one byte a pixel from the top left corner.
         /// </summary>
         // A part of the memory map, not one chip: no maker, part number or year is stated.
+        // The video chip of the card "supports 1-bit, 8-bit, and 24-bit per pixel frame buffers" (SPARCstation 1 S4 Chip Set,
+        // 960-1043-03, January 1990, data sheet S4-Video). That the cgthree is the one of 8 bits, and its size, rest on the code.
         [Chip(0,
             Name = "cgthree video memory",
             Description = "The video memory of the cgthree colour frame buffer: one byte for each dot, from the top left corner.")]

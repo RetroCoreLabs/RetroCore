@@ -103,12 +103,15 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         // The AY-3-8912 runs at half the CPU's 3.5469 MHz; a tone is that clock / (16 x period), AY-3-8910 data
-        // manual, "Tone Generator Control".
-        [Test]
-        public void Machine128_AySound_HasTheRightRateAndPitch()
+        // manual, "Tone Generator Control". The +2 the same: "The basic clock frequency of the circuit is 1.7734 MHz",
+        // "The basic unit of tone is the clock frequency divided by 16" ("ZX Spectrum +2" manual, Amstrad 1986, pages
+        // 166 and 167).
+        [TestCase("128k")]
+        [TestCase("+2")]
+        public void Machine128_AySound_HasTheRightRateAndPitch(string model)
         {
             const int Period = 111;    // 998.6 Hz
-            ZXSpectrumMachine m = new ZXSpectrumMachine("128k");
+            ZXSpectrumMachine m = new ZXSpectrumMachine(model);
             m.Reset();
             m.Cpu.TurboMode = true;
             for (uint i = 0; i < 2; i++) m.Bus.WriteMemory(0x9000 + i, i == 0 ? (byte)0x18 : (byte)0xFE);    // JR to itself

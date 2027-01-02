@@ -19,6 +19,10 @@
     <Compile Include="..\..\..\..\eng\test-helpers\SimulatedClock.cs" Link="Helpers\SimulatedClock.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The checks of quick load of tapes, shared with the Color Computer. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\CasQuickLoadCheck.cs" Link="Helpers\CasQuickLoadCheck.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The check that a breakpoint stops the machine and its chips. -->
     <Compile Include="..\..\..\..\eng\test-helpers\BreakpointCheck.cs" Link="Helpers\BreakpointCheck.cs" />
   </ItemGroup>

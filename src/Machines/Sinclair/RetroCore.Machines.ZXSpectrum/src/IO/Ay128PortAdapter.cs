@@ -23,6 +23,9 @@ namespace RetroCore.Machines.ZXSpectrum.IO
     /// Spectrum's masked decode and the Tiki-100's contiguous wiring.
     /// </summary>
     // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    // "Port address BFFDh (49149) drives the sound chip's data registers. Port address FFFDh (65533) in output writes a
+    // register address, and in input reads a register": ZX Spectrum +3 manual, chapter 8, part 23. The chip is IC32, an
+    // AY-3-8912A, in the parts list of the ZX Spectrum 128 Service Manual.
     [Chip(0,
         Name = "AY-3-8912 port decode ($FFFD, $BFFD)",
         Description = "The port decode of the ZX Spectrum 128 for its sound chip: $FFFD picks a register or reads it, $BFFD writes it.")]

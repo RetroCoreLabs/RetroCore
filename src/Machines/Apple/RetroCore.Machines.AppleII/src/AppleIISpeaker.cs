@@ -23,6 +23,8 @@ namespace RetroCore.Machines.AppleII
     /// goes silent.</para>
     /// </summary>
     // A speaker on a one-bit switch, not a chip: no maker, part number or year is stated.
+    // "The speaker is connected to a soft switch that toggles ... it changes from one to the other each time it is accessed",
+    // at $C030: Apple IIe Technical Reference Manual, pages 37 and 38.
     [Chip(0,
         Name = "Speaker",
         Description = "The built-in speaker: every access to $C030 moves the cone to its other position.",

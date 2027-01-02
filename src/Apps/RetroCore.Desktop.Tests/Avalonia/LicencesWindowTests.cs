@@ -39,7 +39,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
             {
                 ".NET", "RetroCore", "RetroCore.Buses.NDBus", "RetroCore.Buses.SCSI", "RetroCore.Chips.Apple",
                 "RetroCore.Chips.MOS", "RetroCore.Chips.Motorola", "RetroCore.Chips.Ncr", "RetroCore.Chips.Zilog", "RetroCore.Common.SoftFloat",
-                "RetroCore.CPU.MC68K", "RetroCore.CPU.ND100", "RetroCore.Devices.SCSI", "RetroCore.Machines.AppleII", "RetroCore.Machines.Base",
+                "RetroCore.CPU.MC68K", "RetroCore.CPU.ND100", "RetroCore.Devices.SCSI", "RetroCore.Machines.AppleII",
                 "RetroCore.Machines.Coco", "Skia and HarfBuzz",
             };
 

@@ -56,8 +56,6 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That(m.Mixer.ChipCount, Is.EqualTo(2));
         }
 
-        [TestCase("16k")]
-        [TestCase("+2")]
         [TestCase("+2a")]
         [TestCase("+3")]
         public void Construction_DefersUnsupportedVariants(string configId)
@@ -106,6 +104,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [TestCase(typeof(ZXSpectrumMachine), "zxspectrum")]
         [TestCase(typeof(ZXSpectrum128Machine), "zxspectrum128")]
         [TestCase(typeof(ZXSpectrumPlusMachine), "zxspectrumplus")]
+        [TestCase(typeof(ZXSpectrumPlus2Machine), "zxspectrumplus2")]
+        [TestCase(typeof(ZXSpectrum16KMachine), "zxspectrum16k")]
         public void CatalogueEntry_HasDistinctIdAndSharedFolder(Type machineType, string expectedId)
         {
             // [Machine] is Inherited=false, so each concrete type carries exactly

@@ -37,16 +37,12 @@
 // The OBMEM alias 0xFF→0x50 is handled by the machine memory map, not here.
 //
 // ──────────────────────────────────────────────────────────────────────
-// Port note (2026-05): lifted verbatim from
-// Emulated.HW/Sun/Display/SunCgSix.cs into the Path C compose pattern.
-//
 // The CG6 has SEVEN register sub-regions clustered in the
 // 0x200000..0x701FFF window (RAMDAC, DHC, ALT, FHC, THC, FBC, TEC) plus
-// the 1 MB color VRAM at 0x800000. Per Path C, the chip itself owns the
-// combined register window (with internal offset dispatch matching legacy
-// exactly) and the color VRAM is exposed as a separate IMemoryDevice
-// property. This keeps every legacy register-cluster boundary and offset
-// formula verbatim while still preserving the non-contiguous machine bus
+// the 1 MB color VRAM at 0x800000. The chip itself owns the
+// combined register window (with internal offset dispatch) and the color
+// VRAM is exposed as a separate IMemoryDevice property. This preserves the
+// non-contiguous machine bus
 // layout (the 0xFE...FF gap between TEC and color VRAM stays open-bus).
 //
 // The FBC (drawing engine) follows Sun's FBC Reference Manual v3.0 (January
@@ -2164,6 +2160,8 @@ namespace RetroCore.Chips.Sun
         /// so the machine installs it at the VRAM physical base address.
         /// </summary>
         // A part of the memory map, not one chip: no maker, part number or year is stated.
+        // 1 MB at offset 0x800000 of the card: SunOS sundev/cg6reg.h 1.10 (90/07/19), CG6_ADDR_COLOR and CG6_FB_SZ, in the copy
+        // of the file that Sun sent to the news group comp.sys.sun in February 1991 ("cg6reg.h missing from SunOS 4.1.1").
         [Chip(0,
             Name = "cgsix video memory",
             Description = "The 1 MB colour video memory of the cgsix frame buffer.")]

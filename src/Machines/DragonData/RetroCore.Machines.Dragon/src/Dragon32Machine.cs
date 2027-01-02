@@ -107,8 +107,8 @@ namespace RetroCore.Machines.Dragon
         Sizes = new[] { 0x2000 },
         TestedMd5 = "1c965da49b6c5459b8353630aa1482e7")]
     // Quick load for .cas tapes. OFF by default: the tape then loads at real speed through the ROM's own routines.
-    [MachineOption(Tab = MachineOptionTab.Media, Name = "quick-load", Kind = MachineOptionKind.Bool, Default = "false",
-        Description = "Quick load .cas tapes: the ROM's tape block read is done in one step from the tape data instead of timing the tape signal, so a tape loads far faster than real speed. Off by default.")]
+    [MachineOption(Tab = MachineOptionTab.Media, Name = CasRomQuickLoader.OptionName, Kind = MachineOptionKind.Bool, Default = "false",
+        Description = CasRomQuickLoader.OptionDescription)]
     // Becker port (DriveWire over TCP) at $FF49/$FF4A, the same device and addresses as on the Dragon 64, off unless
     // asked for:
     //   machine.start dragon32 --args "--becker"   or   --becker=HOST:PORT
@@ -155,25 +155,28 @@ namespace RetroCore.Machines.Dragon
         private readonly BeckerPort _becker = new BeckerPort(BeckerPort.DragonStatusAddress, "Becker");
 
         // ── Quick load (the "quick-load" machine option) ────────────────────
-        private readonly DragonCassetteQuickLoader _quickLoader;
+        private readonly CasRomQuickLoader _quickLoader;
         // Records what the ROM sends to the cassette (DAC on PIA1 port A) onto the attached tape.
         private readonly CasTapeRecorder _recorder;
-        // Address of the ROM's CasBitIn, read from the BASIC ROM's jump table.
-        private readonly int _quickLoadBitIn;
         private bool _quickLoad;
 
         /// <summary>
         /// Quick load for <c>.cas</c> tapes (the <c>quick-load</c> machine option). Off by default.
         /// </summary>
         /// <remarks>
-        /// When on, each time the CPU reaches the ROM's tape bit read routine, <see cref="DragonCassetteQuickLoader"/>
-        /// makes the routine's tape reads without spending its cycles. When off, the ROM runs the routine itself.
+        /// When on, each time the CPU reaches one of the ROM's tape read routines, <see cref="CasRomQuickLoader"/>
+        /// does the routine in one step, without spending its cycles. When off, the ROM runs the routine itself.
         /// </remarks>
         public bool QuickLoad
         {
             get => _quickLoad;
             set => _quickLoad = value;
         }
+
+        /// <summary>
+        /// The quick loader: which of the ROM's tape routines it does in one step.
+        /// </summary>
+        public CasRomQuickLoader QuickLoader => _quickLoader;
 
         /// <summary>
         /// The printer port: the Centronics printer on PIA0 port B and PIA1 PA1.
@@ -317,8 +320,7 @@ namespace RetroCore.Machines.Dragon
             _sound = new DragonSoundChip(NominalCpuClockHz);
             _cassette = new CasTape(NominalCpuClockHz);
             _sound.ConnectCassette(_cassette);
-            _quickLoader = new DragonCassetteQuickLoader(_cassette, _cpu.Registers,
-                address => _bus.ReadMemory(address), (address, value) => _bus.WriteMemory(address, value));
+            _quickLoader = new CasRomQuickLoader(_cassette, _bus, _cpu);
             _recorder = new CasTapeRecorder(_cassette, NominalCpuClockHz);
             _joystick = new DragonJoystick();
             _soundMixer = new SoundMixer(sampleRate: 44100, bufferSize: 512);
@@ -336,7 +338,7 @@ namespace RetroCore.Machines.Dragon
             SetRomReport(romReport);
             byte[] basicRom = DragonRomLookup.BasicRomOrEmpty(romReport, "system");
             _bus.InstallOverlay(0x8000, 0xBFFF, basicRom, readOnly: true, "KernelROM", enabled: true);
-            _quickLoadBitIn = DragonCassetteQuickLoader.BitInAddress(basicRom, 0x8000);
+            _quickLoader.Routines = DragonQuickLoad.Routines(romReport, "system", basicRom, 0x8000);
 
             // SAM vector mirror — the real MC6883 SAM decodes $FFF0-$FFFF and
             // remaps the read to $BFF0-$BFFF inside the BASIC ROM.  Without
@@ -501,7 +503,7 @@ namespace RetroCore.Machines.Dragon
         /// </exception>
         public void ConfigureFromArgs(string[] args)
         {
-            _quickLoad = DragonCassetteQuickLoader.ParseQuickLoad(args, _quickLoad);
+            _quickLoad = CasRomQuickLoader.ParseQuickLoad(args, _quickLoad);
             VdgColour.Apply(_vdg, args);
             _becker.ApplyOption(args);
         }
@@ -557,9 +559,9 @@ namespace RetroCore.Machines.Dragon
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Step()
         {
-            // Quick load: at the first instruction of CasBitIn the routine's tape reads are made at once and
-            // the CPU returns to the caller, in place of this one instruction.
-            if (_quickLoad && _cpu.Registers.State.PC == _quickLoadBitIn && _quickLoader.TryBitIn()) return;
+            // Quick load: at the first instruction of one of the ROM's tape read routines the routine is done at
+            // once, in place of this one instruction.
+            if (_quickLoad && _quickLoader.IsNearEntry(_cpu.Registers.State.PC) && DragonQuickLoad.Step(_cpu, _quickLoader)) return;
 
             int cycles = _cpu.ExecuteOne();
             // One scheduler tick is one MC6809 cycle, so the VDG, which drives the VSYNC and HSYNC lines

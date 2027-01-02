@@ -37,6 +37,7 @@ namespace RetroCore.Machines.TDV2200
     ///    is a guess (facts file).
     /// </remarks>
     // The picture of two boards as one, not a chip: no maker, part number or year is stated.
+    // No document tells how the terminal mixes the two pictures: the text rests on the code and the remarks.
     [Chip(0,
         Name = "Screen (text and graphics)",
         Description = "The one picture of the TDV 2200/9 S: the text of the main board with the dots of the TD720 graphics board over it.")]

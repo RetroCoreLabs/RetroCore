@@ -17,8 +17,8 @@ namespace RetroCore.Machines.ZXSpectrum
     // card needs a distinct concrete type with a no-arg ctor.
     //
     // ZXSpectrumMachine itself is the 48K catalogue entry (Id "zxspectrum"). These
-    // are the other two BOOTABLE variants; +2 / +2A / +3 are intentionally NOT
-    // exposed (they throw NotImplementedException until their ROMs + paging land).
+    // are the other BOOTABLE variants; +2A / +3 are intentionally NOT exposed
+    // (they throw NotImplementedException until their ROMs + paging land).
     //
     // All variants share FolderName "ZXSpectrum", so they resolve ROMs and media
     // from the same Machines\ZXSpectrum folder. [MachineRom] is Inherited=false,
@@ -110,6 +110,110 @@ namespace RetroCore.Machines.ZXSpectrum
         /// Construct a ZX Spectrum+ (48K-class — plastic keyboard + reset button).
         /// </summary>
         public ZXSpectrumPlusMachine() : base("+")
+        {
+        }
+    }
+
+    /// <summary>
+    /// Sinclair ZX Spectrum +2 (1986), made by Amstrad.
+    /// </summary>
+    /// <remarks>
+    /// The memory, paging, sound chip and timing of the 128, with ROMs of its own, a cassette recorder in the case
+    /// ("Integral Datacorder") and two joystick sockets ("Spectrum +2 Service Manual", Amstrad, page 2). It starts in
+    /// its menu when both of its ROM files are in the machine's <c>ROMs</c> folder; otherwise the 48K ROM stands in
+    /// and it starts in 48 BASIC.
+    /// </remarks>
+    [Machine(
+        CpuClockHz = 3_546_900,
+        Id = "zxspectrumplus2",
+        DisplayName = "ZX Spectrum +2",
+        FolderName = "ZXSpectrum",
+        WindowTitle = "ZX Spectrum +2 Emulator",
+        Description = "Sinclair ZX Spectrum +2 (1986), made by Amstrad: the 128 with its own ROMs, a built-in cassette recorder and two joystick sockets. Needs plus2-0.rom and plus2-1.rom in the ROMs folder to start in its menu.",
+        Family = "Z80",
+        Vendor = "Sinclair Research",
+        ScreenWidth = 296,
+        ScreenHeight = 232,
+        XFactor = 3,
+        YFactor = 3,
+        Tags = new[] { "micro", "z80", "home-computer", "british", "sinclair", "amstrad", "128k", "1986" })]
+    // No MD5 sums: the two files of the +2 were not at hand when this was written, so no sum could be read from them.
+    [MachineRom("system48", Required = false,
+        Description = "ZX Spectrum 48K BASIC ROM (16 KB). Stands in for a missing +2 ROM; the +2 then starts in 48 BASIC.",
+        Files = new[] { "48.rom", "48k.rom", "spectrum.rom", "48-english.rom" },
+        Sizes = new[] { 0x4000 },
+        Md5 = new[] { "4c42a2f075212361c3117015b107ff68" })]
+    [MachineRom("editorplus2", Required = false,
+        Description = "ZX Spectrum +2 ROM 0: the editor and menu ROM (16 KB), the first half of the +2's 32 KB ROM chip.",
+        Files = new[] { "plus2-0.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("basicplus2", Required = false,
+        Description = "ZX Spectrum +2 ROM 1: the 48 BASIC ROM (16 KB), the second half of the +2's 32 KB ROM chip. Without it the 48K ROM stands in and the menu does not come up.",
+        Files = new[] { "plus2-1.rom" },
+        Sizes = new[] { 0x4000 })]
+    // The +2 has its two joystick sockets in the case, so its setting starts with them ("ZX Spectrum +2" manual,
+    // Amstrad 1986, page 197). Writing the option again changes the default of the one the 48K declares.
+    [MachineOption(Tab = MachineOptionTab.Controllers, Name = "joystick", Default = "sinclair",
+        Values = JoystickOptionValues, ValueLabels = Plus2JoystickOptionLabels, ValueDescriptions = Plus2JoystickOptionDescriptions,
+        Description = "The joysticks of the computer: its own two sockets, or an interface plugged in instead. It can be changed while the computer runs.")]
+    [MachineHelp("Spectrum")]
+    public sealed class ZXSpectrumPlus2Machine : ZXSpectrumMachine
+    {
+        /// <summary>
+        /// The joystick setting's names on the +2, as shown in the settings.
+        /// </summary>
+        internal const string Plus2JoystickOptionLabels =
+            "kempston=Kempston interface|sinclair=The two joystick sockets of the +2|cursor=Cursor joystick interface";
+
+        /// <summary>
+        /// What each joystick setting is on the +2.
+        /// </summary>
+        internal const string Plus2JoystickOptionDescriptions =
+            "kempston=One joystick read on I/O port 31 (Kempston Micro Electronics); most games offer it." +
+            "|sinclair=JOYSTICK 1 read as the keys 6 7 8 9 0 (left, right, down, up, fire) and JOYSTICK 2 as 1 2 3 4 5. In a game choose Sinclair or Interface 2." +
+            "|cursor=One joystick read as the cursor keys 5 6 7 8 (left, down, up, right) and 0 for fire.";
+
+        /// <summary>
+        /// Makes a ZX Spectrum +2.
+        /// </summary>
+        public ZXSpectrumPlus2Machine() : base("+2")
+        {
+        }
+    }
+
+    /// <summary>
+    /// Sinclair ZX Spectrum 16K (1982).
+    /// </summary>
+    /// <remarks>
+    /// The 48K with memory at <c>$4000</c> to <c>$7FFF</c> only. It runs the 48K ROM, which finds the size of the
+    /// memory by itself at the start.
+    /// </remarks>
+    [Machine(
+        CpuClockHz = 3_500_000,
+        Id = "zxspectrum16k",
+        DisplayName = "ZX Spectrum 16K",
+        FolderName = "ZXSpectrum",
+        WindowTitle = "ZX Spectrum 16K Emulator",
+        Description = "Sinclair ZX Spectrum 16K (1982): the ZX Spectrum with 16 KB of memory.",
+        Family = "Z80",
+        Vendor = "Sinclair Research",
+        ScreenWidth = 296,
+        ScreenHeight = 232,
+        XFactor = 3,
+        YFactor = 3,
+        Tags = new[] { "micro", "z80", "home-computer", "british", "sinclair", "16k", "1982" })]
+    [MachineRom("system48", Required = false,
+        Description = "ZX Spectrum 48K BASIC ROM (16 KB), the same as in the 48K.",
+        Files = new[] { "48.rom", "48k.rom", "spectrum.rom", "48-english.rom" },
+        Sizes = new[] { 0x4000 },
+        Md5 = new[] { "4c42a2f075212361c3117015b107ff68" })]
+    [MachineHelp("Spectrum")]
+    public sealed class ZXSpectrum16KMachine : ZXSpectrumMachine
+    {
+        /// <summary>
+        /// Makes a ZX Spectrum 16K.
+        /// </summary>
+        public ZXSpectrum16KMachine() : base("16k")
         {
         }
     }

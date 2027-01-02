@@ -52,6 +52,9 @@ namespace RetroCore.Machines.C64.Keyboard
     /// </para>
     /// </remarks>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // "a matrix of 8 columns by 8 rows", scanned "using the CIA #1 I/O chip", with "register #0 at location 56320 ($DC00) for
+    // keyboard columns and register #1 at location 56321 ($DC01) for keyboard rows": Commodore 64 Programmer's Reference
+    // Guide, page 94.
     [Chip(0,
         Name = "Keyboard matrix",
         Description = "The key matrix of the C64, 8 columns by 8 rows: port A of CIA 1 ($DC00) drives the columns and port B ($DC01) reads the rows.")]

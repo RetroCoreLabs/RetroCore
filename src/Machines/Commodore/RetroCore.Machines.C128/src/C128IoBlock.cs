@@ -68,6 +68,8 @@ namespace RetroCore.Machines.C128
     /// PLA in native mode no source was at hand; the same rule is used there (INFERRED).</para>
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // "Bit 0 (zero) in the Configuration Register specifies whether I/O Registers are available, or whether ROM (High) is
+    // present in the memory range $D000 through $DFFF": Commodore 128 Programmer's Reference Guide, page 460.
     [Chip(0,
         Name = "I/O area $D000-$DFFF",
         Description = "The addresses $D000-$DFFF of the C128, which show the I/O chips with the colour RAM, the character ROM or the RAM under them, as the MMU sets it.")]

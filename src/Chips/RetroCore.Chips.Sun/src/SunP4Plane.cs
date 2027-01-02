@@ -14,6 +14,7 @@ namespace RetroCore.Chips.Sun
     /// One plane of a P4 screen card, as memory of its own: a machine puts it at the plane's address.
     /// </summary>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // The SunOS header sundev/p4reg.h that this package names was not found to read: the text rests on the code.
     [Chip(0,
         Name = "P4 screen card plane",
         Description = "One plane of the memory of a P4 colour screen card: the overlay, the enable or the colour plane.")]

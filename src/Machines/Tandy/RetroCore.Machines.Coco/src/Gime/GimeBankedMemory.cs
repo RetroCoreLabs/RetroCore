@@ -21,6 +21,9 @@ namespace RetroCore.Machines.Coco.Chips
     /// device deliberately stops at <c>$FEFF</c>.
     /// </remarks>
     // One face of a part that carries its maker and part number elsewhere: none is stated here.
+    // "The MMU consists of a multiplexer and a 16 x 6-bit of RAM array", whose registers pick "the proper 8K segment of memory"
+    // and "are divided into 2 sets, 8 registers per set", at $FFA0 to $FFAF: Color Computer 3 Service Manual (Tandy),
+    // "Memory Management Unit (MMU)".
     [Chip(0,
         Name = "GIME memory view $0000-$FEFF",
         Description = "The RAM and ROM of the Color Computer 3 as the processor sees them through the eight 8 KB pages of the GIME's MMU.")]

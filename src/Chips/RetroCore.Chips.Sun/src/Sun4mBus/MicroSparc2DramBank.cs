@@ -73,9 +73,14 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// say whether it does.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // Eight banks of up to 32 MB: STP1012 microSPARC-II data sheet (Sun Microelectronics, July 1997), page 4 ("The system DRAM
+    // is organized as eight banks") and the block diagram on page 2. One parity bit for each 32 bits: the same page.
+    // The sizes a bank can have: the data sheet says "2 MBytes, 8 MBytes, or 32 MBytes"; this class takes 8, 16 or 32 MB and
+    // names page 140 of the microSPARC-II User's Manual for it. The two do not agree, and no copy of the User's Manual was
+    // found to read, so the description names no sizes.
     [Chip(0,
         Name = "DRAM bank (microSPARC-II)",
-        Description = "One 32 MB bank of main memory behind the memory controller of the microSPARC-II, fitted with 8, 16 or 32 MB or left empty, with its parity bits.")]
+        Description = "One bank of main memory behind the memory controller of the microSPARC-II: a window of 32 MB, fitted with memory or left empty, with its parity bits.")]
     public sealed class MicroSparc2DramBank : ChipBase, IMemoryDevice
     {
         private readonly uint _baseAddress;

@@ -38,6 +38,9 @@ namespace RetroCore.Machines.Dragon.Keyboard
     /// with their bit clear when a key in that (column, row) pair is pressed.
     /// </remarks>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // "keyswitches arranged in a 7 by 8 matrix with the columns of the matrix connected to the peripheral data lines of the
+    // B-side of PIA0 and the matrix rows connected to the peripheral data lines on the A-side of the same PIA": Inside the
+    // Dragon (Duncan Smeed and Ian Sommerville, Addison-Wesley, 1983), section 8.4.1, pages 201 and 202.
     [Chip(0,
         Name = "Keyboard matrix",
         Description = "The key matrix of the Dragon 32 and 64, 8 columns by 7 rows: port B of PIA 0 drives the columns and port A reads the rows.")]
