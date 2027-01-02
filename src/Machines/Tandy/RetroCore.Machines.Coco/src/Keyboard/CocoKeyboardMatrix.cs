@@ -20,7 +20,7 @@ namespace RetroCore.Machines.Coco.Keyboard
     /// The CoCo uses the SAME key set as the Dragon but a DIFFERENT row order:
     /// the Dragon places the digits on PA0-PA1 and the letters on PA2-PA5,
     /// whereas the CoCo places the letters on PA0-PA3 and the digits on PA4-PA5
-    /// (Color Computer 2 service manual, figure 4-10, page 40).
+    /// (Color Computer 2 service manual, figure 4-10, page 36).
     ///
     /// <code>
     ///                 LSB                   $FF02                    MSB
@@ -41,6 +41,8 @@ namespace RetroCore.Machines.Coco.Keyboard
     /// pulls its row bit low while its column is strobed.
     /// </remarks>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // The B side of PIA IC7 drives the 8 column lines and its A side reads the 7 row lines PA0 to PA6: Color Computer 2
+    // Service Manual (26-3134/3136), section 4.8 and figure 4-10, page 36.
     [Chip(0,
         Name = "Keyboard matrix",
         Description = "The key matrix of the Color Computer, 8 columns by 7 rows: port B of PIA 0 drives the columns and port A reads the rows.")]

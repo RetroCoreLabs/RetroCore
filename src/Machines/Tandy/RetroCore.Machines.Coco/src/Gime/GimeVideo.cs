@@ -33,6 +33,8 @@ namespace RetroCore.Machines.Coco.Chips
     /// the per-cell attribute byte (foreground/background palette index + underline).
     /// </remarks>
     // One face of a part that carries its maker and part number elsewhere: none is stated here.
+    // Text of 32, 40 and 80 characters a line, and the graphics modes by their dots and colours: Color Computer 3 Service Manual (Tandy),
+    // "Video Resolution".
     [Chip(0,
         Name = "GIME video output",
         Description = "The picture of the Color Computer 3: the modes of the Color Computer 1 and 2 from the MC6847, or the GIME's own graphics and 40 and 80 column text.")]
