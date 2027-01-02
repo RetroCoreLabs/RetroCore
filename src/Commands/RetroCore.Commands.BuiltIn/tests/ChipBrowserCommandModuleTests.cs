@@ -42,6 +42,8 @@ namespace RetroCore.Commands.BuiltIn.Tests
             public uint EndPort => 0x10F;
 
             public byte ReadPort(uint port) => _regs[port - StartPort];
+
+            public byte PeekPort(uint port) => ReadPort(port);
             public void WritePort(uint port, byte value) => _regs[port - StartPort] = value;
             public bool IsMappedPort(uint port) => port >= StartPort && port <= EndPort;
             public void Reset() { Array.Clear(_regs, 0, _regs.Length); }
@@ -96,6 +98,8 @@ namespace RetroCore.Commands.BuiltIn.Tests
             public ushort MemoryType { get; set; }
 
             public byte ReadByte(uint address) => _regs[address - StartAddress];
+
+            public byte PeekByte(uint address) => ReadByte(address);
             public void WriteByte(uint address, byte value) => _regs[address - StartAddress] = value;
             public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
             public void Reset() { Array.Clear(_regs, 0, _regs.Length); }

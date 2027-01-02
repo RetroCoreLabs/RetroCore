@@ -135,6 +135,8 @@ namespace RetroCore.SystemBus.Tests
             public bool IsEnabled { get => true; set { } }
             public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
             public byte ReadByte(uint address) => 0;
+
+            public byte PeekByte(uint address) => ReadByte(address);
             public void WriteByte(uint address, byte value) { }
             public void Reset() { }
         }

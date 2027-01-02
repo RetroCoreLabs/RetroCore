@@ -384,6 +384,8 @@ namespace RetroCore.Machines.Sun2.Tests
                 return v;
             }
 
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 if (Count++ < 400) Log.AppendLine($"{_where()} W {address:X6} <- {value:X2}");

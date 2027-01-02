@@ -272,6 +272,8 @@ namespace RetroCore.SystemBus.Tests
         // Reads the same value everywhere.
         private sealed class Cell : IMemoryDevice, IMovableDevice
         {
+
+            public byte PeekByte(uint address) => ReadByte(address);
             private readonly byte _value;
 
             public Cell(string name, uint start, uint size, byte value)

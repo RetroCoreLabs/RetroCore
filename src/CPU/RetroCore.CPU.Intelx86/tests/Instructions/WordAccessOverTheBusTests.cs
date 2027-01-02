@@ -154,6 +154,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
                 return Cells[address];
             }
 
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 if (address >= DataStart) DataAccesses++;

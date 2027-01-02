@@ -121,6 +121,8 @@ namespace RetroCore.Abstractions.Tests
             public uint StartPort => 0x40;
             public uint EndPort => 0x47;
             public byte ReadPort(uint port) => (byte)(0x11 * (port - StartPort + 1));
+
+            public byte PeekPort(uint port) => ReadPort(port);
             public void WritePort(uint port, byte value) => Writes.Add((port - StartPort).ToString("X") + "=" + value.ToString("X2"));
             public bool IsMappedPort(uint port) => port >= StartPort && port <= EndPort;
             public void Reset() { }

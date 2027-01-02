@@ -194,6 +194,8 @@ namespace RetroCore.SystemBus.Tests
                 return Bytes[address - StartAddress];
             }
 
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 ByteLog.Add($"W 0x{address:X8}=0x{value:X2}");

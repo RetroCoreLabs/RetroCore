@@ -526,6 +526,8 @@ namespace RetroCore.Machines.MacClassic.Tests
 
             public byte ReadByte(uint address) => 0;
 
+            public override byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 _record = (_record << 8) | value;

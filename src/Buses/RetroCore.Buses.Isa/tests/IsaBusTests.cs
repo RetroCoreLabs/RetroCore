@@ -412,6 +412,8 @@ namespace RetroCore.Buses.Isa.Tests
         /// <inheritdoc/>
         public byte ReadPort(uint port) => _bytes[port - _base];
 
+        public override byte PeekPort(uint port) => ReadPort(port);
+
         /// <inheritdoc/>
         public void WritePort(uint port, byte value) => _bytes[port - _base] = value;
 
