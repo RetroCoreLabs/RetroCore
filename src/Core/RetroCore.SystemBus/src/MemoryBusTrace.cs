@@ -39,8 +39,38 @@ namespace RetroCore.SystemBus
     /// <para>Record fields: Address = the address (or port number), Value = the data, Member =
     /// the memory space number, or -1 for a flat bus and for ports.</para>
     /// </remarks>
-    public sealed class MemoryBusTrace : IMemoryStreamer, IBusTraceSource
+    public sealed class MemoryBusTrace : IMemoryStreamer, IBusTraceSource, IBusFilterFields
     {
+        // The keys this bus's own recording test takes as keeping terms.
+        private static readonly string[] s_ownFilterKeys = { "addr", "address", "kind", "space", "by" };
+
+        // What this bus can filter on, in the order of the Field* constants. The number of kind: is the bit number of
+        // the BusActivityKind.
+        private static readonly BusFilterField[] s_filterFields =
+        {
+            BusFilterField.OfNames("kind", "what happened", new[]
+            {
+                new BusFilterValue("read", (long)BusActivityKind.Read, "memory is read"),
+                new BusFilterValue("write", (long)BusActivityKind.Write, "memory is written"),
+                new BusFilterValue("fetch", (long)BusActivityKind.Execute, "an instruction is read", "execute"),
+                new BusFilterValue("in", (long)BusActivityKind.IoRead, "a port is read"),
+                new BusFilterValue("out", (long)BusActivityKind.IoWrite, "a port is written"),
+                new BusFilterValue("io", (long)(BusActivityKind.IoRead | BusActivityKind.IoWrite), "a port is read or written"),
+                new BusFilterValue("dma", (long)BusActivityKind.Dma, "a chip moves data by itself"),
+                new BusFilterValue("mem", (long)(BusActivityKind.Read | BusActivityKind.Write | BusActivityKind.Execute), "memory is read, written or fetched from", "memory"),
+            }),
+            BusFilterField.OfHex("addr", "the address, or the port number of a port access", 0, uint.MaxValue, "address"),
+            BusFilterField.OfHex("value", "the value read or written", 0, uint.MaxValue, "data"),
+            BusFilterField.OfDecimal("space", "the number of the address space, on a machine that has several", 0, 63),
+            BusFilterField.OfDecimal("by", "who made the access: 0 is the processor, another number a chip that reads memory by itself", 0, 63, "who"),
+        };
+
+        private const int FieldKind = 0;
+        private const int FieldAddress = 1;
+        private const int FieldValue = 2;
+        private const int FieldSpace = 3;
+        private const int FieldBy = 4;
+
         private readonly ISystemBus _bus;
         private readonly BusTraceClock? _clock;
         private readonly List<BusTraceFilterTerm> _terms = new List<BusTraceFilterTerm>();
@@ -150,18 +180,45 @@ namespace RetroCore.SystemBus
             {
                 return false;
             }
-            for (int i = 0; i < terms.Count; i++)
+            // This bus's own test gets the keeping terms on its own keys; the one filter every bus shares gets the rest.
+            List<BusTraceFilterTerm> own = new List<BusTraceFilterTerm>();
+            if (!BusRecordFilter.TryCompileForRecording(terms, this, s_ownFilterKeys, own, out BusRecordFilter? shared, out error))
             {
-                if (!CheckTerm(terms[i], out error))
+                return false;
+            }
+            for (int i = 0; i < own.Count; i++)
+            {
+                if (!CheckTerm(own[i], out error))
                 {
                     return false;
                 }
             }
             _terms.Clear();
-            _terms.AddRange(terms);
+            _terms.AddRange(own);
+            Recorder.Filter = shared;
             _filterText = text == null ? string.Empty : text.Trim();
             Compile();
             return true;
+        }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<BusFilterField> FilterFields => s_filterFields;
+
+        /// <inheritdoc/>
+        public long FilterFieldValue(in BusTraceRecord record, int field)
+        {
+            // A record holds the address (or the port), the value, the kind, the address space as its member and
+            // the number of the chip that made the access (0 for the processor).
+            switch (field)
+            {
+                case FieldKind:
+                    return record.Kind == BusActivityKind.None ? BusRecordFilter.NoValue : System.Numerics.BitOperations.TrailingZeroCount((uint)record.Kind);
+                case FieldAddress: return record.Address;
+                case FieldValue: return record.Value;
+                case FieldSpace: return record.Member;
+                case FieldBy: return record.Chip;
+                default: return BusRecordFilter.NoValue;
+            }
         }
 
         /// <inheritdoc/>

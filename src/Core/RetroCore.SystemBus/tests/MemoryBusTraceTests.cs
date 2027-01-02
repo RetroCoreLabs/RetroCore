@@ -70,6 +70,61 @@ namespace RetroCore.SystemBus.Tests
         }
 
         /// <summary>
+        /// A term with a minus sign takes those accesses away from what is recorded, and a keeping term on a field the
+        /// bus's own test does not know (value:) limits it too; the fields pick the same accesses for what is shown.
+        /// </summary>
+        [Test]
+        public void ATermWithMinus_TakesAccessesAway_AndTheFieldsPickThemForWhatIsShown()
+        {
+            SystemBus bus = NewBus();
+            MemoryBusTrace trace = (MemoryBusTrace)bus.GetBusTrace("Memory", null);
+            trace.SetTracing(true);
+
+            Assert.That(trace.TrySetFilter("-addr:1000-1FFF -kind:in,out", out string error), Is.True, error);
+            bus.WriteMemory(0x1234, 0x5A);   // taken away: the address
+            bus.WriteMemory(0x2000, 0x11);   // record 0
+            bus.ReadMemory(0x2000);          // record 1
+            bus.WriteIO(0x3F8, 0x41);        // taken away: the kind
+            Assert.That(trace.Recorder.Count, Is.EqualTo(2));
+            Assert.That(trace.DescribeRecord(trace.Recorder.Get(0)), Is.EqualTo("write 2000h = 11h"));
+
+            Assert.That(trace.TrySetFilter("kind:write value:41-42", out error), Is.True, error);
+            bus.WriteMemory(0x2001, 0x41);   // record 2
+            bus.WriteMemory(0x2002, 0x43);   // not that value
+            bus.ReadMemory(0x2001);          // not a write
+            Assert.That(trace.Recorder.Count, Is.EqualTo(3));
+
+            Assert.That(trace.TrySetFilter(string.Empty, out error), Is.True, error);
+            bus.WriteIO(0x3F8, 0x41);        // record 3
+            Assert.That(trace.Recorder.Count, Is.EqualTo(4));
+
+            Assert.That(Shown(trace, "kind:write"), Is.EqualTo("0 2"));
+            Assert.That(Shown(trace, "kind:mem -kind:write"), Is.EqualTo("1"));
+            Assert.That(Shown(trace, "kind:io"), Is.EqualTo("3"));
+            Assert.That(Shown(trace, "addr:2000"), Is.EqualTo("0 1"));
+            Assert.That(Shown(trace, "address:2001-3FFF"), Is.EqualTo("2"));
+            Assert.That(Shown(trace, "address:3F8-2001"), Is.EqualTo("0 1 2 3"));
+            Assert.That(Shown(trace, "data:41"), Is.EqualTo("2 3"));
+            Assert.That(Shown(trace, "by:0"), Is.EqualTo("0 1 2 3"), "the processor made them all");
+            Assert.That(Shown(trace, "-who:0"), Is.EqualTo(string.Empty));
+        }
+
+        // The indexes of the recorded accesses a filter for what is shown lets through, as "0 2".
+        private static string Shown(MemoryBusTrace trace, string text)
+        {
+            Assert.That(BusRecordFilter.TryCompile(text, trace, trace.DescribeRecord, out BusRecordFilter? filter, out string error), Is.True, error);
+            System.Text.StringBuilder shown = new System.Text.StringBuilder();
+            for (int i = 0; i < trace.Recorder.Count; i++)
+            {
+                if (filter!.Shows(trace.Recorder.Get(i)))
+                {
+                    shown.Append(shown.Length > 0 ? " " : string.Empty).Append(i);
+                }
+            }
+            return shown.ToString();
+        }
+
+        /// <summary>
         /// The filter limits what is recorded: only writes inside the range given.
         /// </summary>
         [Test]
@@ -104,7 +159,8 @@ namespace RetroCore.SystemBus.Tests
         /// <param name="expected">
         /// Words the error must contain.
         /// </param>
-        [TestCase("port:3F8", "knows addr:, kind:, space: and by:")]
+        [TestCase("port:3F8", "has no 'port:'. It knows: kind:, addr:, value:, space:, by:")]
+        [TestCase("-kind:irq", "is not a value for kind:")]
         [TestCase("addr:zz", "is not an address")]
         [TestCase("kind:irq", "is not a kind the memory bus records")]
         [TestCase("space:obio", "one flat map")]
