@@ -91,6 +91,15 @@ namespace RetroCore.CPU.Intelx86
     public delegate void CpuShutdownHandler();
 
     /// <summary>
+    /// Told the number of an interrupt or exception the processor starts to deliver. It is the type of
+    /// <see cref="Cpu8086.DebugVectorRaised"/>, where the rules for a handler are written.
+    /// </summary>
+    /// <param name="vector">
+    /// The vector number, 0 to 255.
+    /// </param>
+    public delegate void DebugVectorHandler(byte vector);
+
+    /// <summary>
     /// Intel 8086 / 8088 CPU — entry point for the
     /// <c>RetroCore.CPU.Intelx86</c> package. Inherits
     /// <see cref="CpuBase"/>, owns strongly-typed fields for its
@@ -262,7 +271,7 @@ namespace RetroCore.CPU.Intelx86
         /// number and return.
         /// </para>
         /// </remarks>
-        public static System.Action<byte>? DebugVectorRaised;
+        public static DebugVectorHandler? DebugVectorRaised;
 
         /// <summary>Strongly-typed accessor for the 8086 disassembler.</summary>
         public Intel8086Disassembler Disassembler => _disasm;
