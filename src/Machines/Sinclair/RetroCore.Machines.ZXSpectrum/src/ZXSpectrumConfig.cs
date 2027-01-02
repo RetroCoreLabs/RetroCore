@@ -37,7 +37,9 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <summary>True when the case has a dedicated reset button (Spectrum+, 128, +2, +2A, +3).</summary>
         public bool HasResetButton { get; }
 
-        /// <summary>Whether this variant is implemented end-to-end yet (false → ctor throws NotImplementedException).</summary>
+        /// <summary>
+        /// Gets a value indicating whether this variant is built. Every variant is.
+        /// </summary>
         public bool IsSupported { get; }
 
         /// <summary>Human-readable model name for UI / diagnostics.</summary>
@@ -103,14 +105,16 @@ namespace RetroCore.Machines.ZXSpectrum
                 {
                     case ZXSpectrumVariant.Spectrum128: return "editor128";
                     case ZXSpectrumVariant.SpectrumPlus2: return "editorplus2";
+                    case ZXSpectrumVariant.SpectrumPlus2A: return "editorplus2a";
+                    case ZXSpectrumVariant.SpectrumPlus3: return "editorplus3";
                     default: return null;
                 }
             }
         }
 
         /// <summary>
-        /// Gets the name of the ROM slot that holds ROM 1, the 48 BASIC ROM, of a machine with paging; null on a
-        /// machine with one ROM.
+        /// Gets the name of the ROM slot that holds the 48 BASIC ROM of a machine with paging (ROM 1 on a 128 and a +2,
+        /// ROM 3 on a +2A and a +3); null on a machine with one ROM.
         /// </summary>
         public string? BasicRomSlot
         {
@@ -120,10 +124,40 @@ namespace RetroCore.Machines.ZXSpectrum
                 {
                     case ZXSpectrumVariant.Spectrum128: return "basic128";
                     case ZXSpectrumVariant.SpectrumPlus2: return "basicplus2";
+                    case ZXSpectrumVariant.SpectrumPlus2A: return "basicplus2a";
+                    case ZXSpectrumVariant.SpectrumPlus3: return "basicplus3";
                     default: return null;
                 }
             }
         }
+
+        /// <summary>
+        /// Gets the names of the four ROM slots of a +2A or a +3, in the order of the ROM numbers; null on every other
+        /// model.
+        /// </summary>
+        /// <remarks>
+        /// "ROM 0: 128k editor, menu system and self-test program, ROM 1: 128k syntax checker, ROM 2: +3DOS, ROM 3:
+        /// 48 BASIC" (comp.sys.sinclair FAQ, "128K ZX Spectrum Reference", section "ZX Spectrum +2A / +3"). "ROM
+        /// 64 Kbytes (accessed as 4 x 16K pages)" ("Spectrum +3 Service Manual", Amstrad, PDF page 2).
+        /// </remarks>
+        public string[]? Plus3RomSlots
+        {
+            get
+            {
+                switch (Variant)
+                {
+                    case ZXSpectrumVariant.SpectrumPlus2A: return new[] { "editorplus2a", "syntaxplus2a", "dosplus2a", "basicplus2a" };
+                    case ZXSpectrumVariant.SpectrumPlus3: return new[] { "editorplus3", "syntaxplus3", "dosplus3", "basicplus3" };
+                    default: return null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the machine has the disk controller and the 3 inch drive: the +3 alone.
+        /// The +2A is the same board without them.
+        /// </summary>
+        public bool HasDiskDrive => Variant == ZXSpectrumVariant.SpectrumPlus3;
 
         /// <summary>The config-id strings the host catalogue / CLI accept.</summary>
         public static string[] ValidConfigIds => new[]
@@ -195,17 +229,17 @@ namespace RetroCore.Machines.ZXSpectrum
                         hasBankPaging: true, hasPlus3Paging: false, hasResetButton: true,
                         isSupported: true, "ZX Spectrum +2");
 
-                // ── Declared follow-ups: config is defined but not yet wired end-to-end. ──
-
                 case ZXSpectrumVariant.SpectrumPlus2A:
-                    return new ZXSpectrumConfig(variant, 128, Clock128K, hasAy: true,
-                        hasBankPaging: true, hasPlus3Paging: true, hasResetButton: true,
-                        isSupported: false, "ZX Spectrum +2A");
-
                 case ZXSpectrumVariant.SpectrumPlus3:
+                    // "RAM 128 Kbytes (accessed as 8 x 16K pages), ROM 64 Kbytes (accessed as 4 x 16K pages)", "Z80A
+                    // running at 3.54690 MHz", "Three voices" ("Spectrum +3 Service Manual", Amstrad, PDF page 2).
+                    // Lines and frames as the 128: "The +2A/+3 share the same timing information, sound chip, etc as
+                    // the 128K/+2 machines" (comp.sys.sinclair FAQ, "128K ZX Spectrum Reference"). The RESET button is
+                    // in the +3 manual, chapter 2. The +2A is taken as the +3 without the disk controller and drive:
+                    // the two share one service manual and one set of ROMs.
                     return new ZXSpectrumConfig(variant, 128, Clock128K, hasAy: true,
                         hasBankPaging: true, hasPlus3Paging: true, hasResetButton: true,
-                        isSupported: false, "ZX Spectrum +3");
+                        isSupported: true, variant == ZXSpectrumVariant.SpectrumPlus3 ? "ZX Spectrum +3" : "ZX Spectrum +2A");
 
                 default:
                     throw new ArgumentOutOfRangeException(nameof(variant), variant, "Unhandled ZX Spectrum variant");

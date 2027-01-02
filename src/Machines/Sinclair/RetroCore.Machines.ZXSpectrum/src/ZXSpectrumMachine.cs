@@ -17,6 +17,7 @@ using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.GeneralInstruments;
+using RetroCore.Chips.Nec.Floppy.UPD765;
 using RetroCore.Chips.Sinclair;
 using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
@@ -72,7 +73,7 @@ namespace RetroCore.Machines.ZXSpectrum
         DisplayName = "ZX Spectrum",
         FolderName = "ZXSpectrum",
         WindowTitle = "ZX Spectrum Emulator",
-        Description = "Sinclair ZX Spectrum (Z80, ULA video). Variants: 16K, 48K, ZX Spectrum+, 128K (Toastrack), +2; +2A / +3 are follow-ups.",
+        Description = "Sinclair ZX Spectrum (Z80, ULA video). Variants: 16K, 48K, ZX Spectrum+, 128K (Toastrack), +2, +2A, +3.",
         Family = "Z80",
         Vendor = "Sinclair Research",
         ScreenWidth = 296,    // 256 + 20 + 20
@@ -84,7 +85,7 @@ namespace RetroCore.Machines.ZXSpectrum
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Saved games (.sna, .z80, .szx)")]
     [MediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
     [MediaDirectory(MachineMediaType.Screenshots, "Screenshots", "Screenshot files")]
-    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ZX Spectrum ROM images (48.rom; 128-0.rom editor + 128-1.rom 48-BASIC for the 128; plus2-0.rom + plus2-1.rom for the +2)")]
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ZX Spectrum ROM images (48.rom; 128-0.rom editor + 128-1.rom 48-BASIC for the 128; plus2-0.rom + plus2-1.rom for the +2; plus3-40-0.rom to plus3-40-3.rom or plus3-41-0.rom to plus3-41-3.rom for the +2A and the +3)")]
     // ALL ROMs are loaded from disk — nothing is embedded in the assembly. The 48K
     // and Spectrum+ boot from the 48K image (system48). The 128 pages two 16 KB
     // ROMs into $0000-$3FFF (selected by $7FFD bit 4): ROM 0 = the editor/menu ROM
@@ -114,7 +115,7 @@ namespace RetroCore.Machines.ZXSpectrum
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = "joystick", Default = "kempston",
         Values = JoystickOptionValues, ValueLabels = JoystickOptionLabels, ValueDescriptions = JoystickOptionDescriptions,
         Description = "The joystick interface plugged into the computer. It can be changed while the computer runs.")]
-    // NOT sealed: each bootable variant (16K, Spectrum+, 128, +2) is exposed to the host
+    // NOT sealed: each bootable variant (16K, Spectrum+, 128, +2, +2A, +3) is exposed to the host
     // catalogue as a thin [Machine]-decorated subclass with a no-arg ctor — the
     // CoCo / Apple II family pattern. See ZXSpectrumVariants.cs. The host attaches
     // machines via Activator.CreateInstance, so every catalogue card needs its own
@@ -158,6 +159,12 @@ namespace RetroCore.Machines.ZXSpectrum
             "kempston=Kempston interface|sinclair=ZX Interface 2 (two joysticks)|cursor=Cursor joystick interface";
 
         /// <summary>
+        /// The joystick setting's names on a +2A and a +3, which have two joystick sockets in the case.
+        /// </summary>
+        internal const string OwnSocketsJoystickOptionLabels =
+            "kempston=Kempston interface|sinclair=The two joystick sockets of the computer|cursor=Cursor joystick interface";
+
+        /// <summary>
         /// What each joystick setting plugs in.
         /// </summary>
         internal const string JoystickOptionDescriptions =
@@ -172,8 +179,28 @@ namespace RetroCore.Machines.ZXSpectrum
         private readonly PagedRamWindow? _pagedC000;
         private readonly byte[][]? _banks;
 
-        // The RAM bank a 128K has at $C000. Banks 1, 3, 5 and 7 share their memory with the ULA.
-        private int _bankAtC000;
+        // +2A and +3 only: the second paging port $1FFD, the printer port $0FFD, and one window for each quarter of
+        // the address space, because their maps of RAM only put a bank at $0000, $4000 and $8000 too.
+        private readonly SpectrumPlus3PagingPort? _paging3;
+        private readonly SpectrumPlus3PrinterPort? _printerPort;
+        private readonly PagedRamWindow[]? _windows;
+
+        // What the paging ports ask for now: the fields of $7FFD, and bits 0 to 2 of $1FFD (the memory map; they
+        // stay as they are once bit 5 of $7FFD has locked the paging).
+        private int _ramBank;
+        private bool _screenBank7;
+        private bool _rom1;
+        private int _map1FFD;
+
+        // One bit for each quarter of the address space ($0000, $4000, $8000, $C000): set when the memory there is
+        // memory the ULA or the gate array holds the processor for. Worked out anew at every change of the paging.
+        private int _heldQuarters = HeldQuarterOfTheUla;
+
+        // The 16 KB at $4000, the only held memory of a machine without paging.
+        private const int HeldQuarterOfTheUla = 0b0010;
+
+        // The names of the four ROM overlays of a +2A and a +3.
+        private static readonly string[] s_plus3RomNames = { "ROM0", "ROM1", "ROM2", "ROM3" };
         // (The former _ayCycleAccumulator lived here — a manual divide-by-2 stepping the AY
         // from inside Run. The DeviceScheduler now does it by registering the AY at
         // ClockHz / 2, so the accumulator has no remaining reader.)
@@ -219,9 +246,11 @@ namespace RetroCore.Machines.ZXSpectrum
             _bus = c.Bus;
             _cpu = (CpuZ80)Cpu;
             _ula = c.Ula;
-            _contention = new UlaContention(cfg.IsAtLeast128K ? UlaVariant.Ula128K : UlaVariant.Ula48K);
+            _contention = new UlaContention(
+                cfg.HasPlus3Paging ? UlaVariant.GateArray40077 : cfg.IsAtLeast128K ? UlaVariant.Ula128K : UlaVariant.Ula48K);
             _pagedC000 = c.Paged;
             _banks = c.Banks;
+            _windows = c.Windows;
 
             // 128K resolves its ROM 0/ROM 1 slots from disk; record the report so
             // the host can surface a missing / mismatched ROM 0. The 48K models
@@ -230,7 +259,7 @@ namespace RetroCore.Machines.ZXSpectrum
                 SetRomReport(c.RomReport);
 
             // The ROM holding the character set PRINT uses: ROM 1 (the machine's own 48 BASIC) on a
-            // 128 and a +2, the only ROM on a 16K and a 48K.
+            // 128 and a +2, ROM 3 (48 BASIC) on a +2A and a +3, the only ROM on a 16K and a 48K.
             byte[]? basicRom = null;
             if (c.RomReport != null)
             {
@@ -272,6 +301,8 @@ namespace RetroCore.Machines.ZXSpectrum
                 // The +2 is wired the same way: a resistor from each of the outputs A, B and C (R50, R51, R49) to
                 // transistor TR6, and "Output via TV or Audio socket" ("Spectrum +2 Service Manual", Amstrad, circuit
                 // diagram on page 6 and page 2).
+                // ASSUMPTION for the +2A and the +3: wired as the +2. Their service manual says "Three voices" and the
+                // FAQ "the same ... sound chip"; the resistors were not read in their circuit diagram.
                 _ay.OutputWiring = AY38910OutputWiring.OwnResistors;
                 _beeper.Circuit = BeeperCircuit.Television;
                 _soundMixer.AddChip(_ay);
@@ -287,6 +318,19 @@ namespace RetroCore.Machines.ZXSpectrum
                 // Odd-port devices first (parity keeps them clear of the even ULA ports).
                 _bus.AttachIODevice(_paging);    // $7FFD
                 _bus.AttachIODevice(_ayPorts);   // $FFFD / $BFFD
+
+                if (cfg.HasPlus3Paging)
+                {
+                    // "The +3 also uses I/O port 1FFDh for some ROM and RAM switching"; "0FFDh ... printer"
+                    // ("ZX Spectrum +3" manual, chapter 8, parts 24 and 23). Their addresses have A15 and A14 low, so
+                    // they are clear of $7FFD (A14 high) and of the sound chip (A15 high).
+                    _paging3 = new SpectrumPlus3PagingPort();
+                    _paging3.OnWrite += ApplyPort1FFD;
+                    _printerPort = new SpectrumPlus3PrinterPort();
+                    _bus.AttachIODevice(_paging3);       // $1FFD
+                    _bus.AttachIODevice(_printerPort);   // $0FFD
+                    if (cfg.HasDiskDrive) BuildDiskController();
+                }
             }
 
             // ── I/O: register the specific odd-port devices first, then the ULA
@@ -306,6 +350,7 @@ namespace RetroCore.Machines.ZXSpectrum
 
             // The cassette: its byte stream, its storage slot and the recorder for SAVE (ZXSpectrumMachine.Files.cs).
             SetUpTapeAndFiles();
+            SetUpDiskDrives();
 
             // Hand every clocked chip to the DeviceScheduler. Must precede Reset().
             RegisterScheduledDevices();
@@ -431,6 +476,13 @@ namespace RetroCore.Machines.ZXSpectrum
                 RegisterDeviceByFrequency(_ay, _config.ClockHz / 2.0, "AY-3-8912");
             }
 
+            // +3: the disk controller counts microseconds (one Clock is one microsecond), and sleeps between the
+            // things it times.
+            if (_fdc != null)
+            {
+                RegisterDeviceByFrequency(_fdc, UPD765FDC.ClockHz, "uPD765A");
+            }
+
             // From here on the Z80 gives the chips their T-states itself, cycle by cycle.
             _cpu.AttachBusClock(new UlaClock(this, DeviceScheduler!));
         }
@@ -442,25 +494,104 @@ namespace RetroCore.Machines.ZXSpectrum
         // ULA at the active screen bank (5 or shadow 7), and swap the ROM overlay.
         private void ApplyPaging(int ramBank, bool screenBank7, bool rom1, bool lockPaging)
         {
-            _pagedC000?.SelectBank(ramBank);
-            _bankAtC000 = ramBank;
-            if (_banks != null)
-                _ula.SetScreenSource(screenBank7 ? _banks[7] : _banks[5], 0);
-            _bus.SetOverlayEnabled("ROM1", rom1);
-            _bus.SetOverlayEnabled("ROM0", !rom1);
+            _ramBank = ramBank;
+            _screenBank7 = screenBank7;
+            _rom1 = rom1;
+            ApplyMemoryMap();
+        }
+
+        // A write to port $1FFD of a +2A or a +3.
+        private void ApplyPort1FFD(byte value)
+        {
+            // "D3 - Disk motor": the paging lock does not hold this bit ("ZX Spectrum +3" manual, chapter 8, part
+            // 24, names bits 0 to 2 as the paging bits).
+            SetDiskMotor((value & DiskMotorBit) != 0);
+
+            // "D5 is a safety feature - once this bit has been set, no further paging operations will work" ("ZX
+            // Spectrum +3" manual, chapter 8, part 24), so bits 0 to 2 stay as they are after the lock.
+            if (_paging != null && !_paging.IsLocked)
+            {
+                _map1FFD = value & 0x07;
+                ApplyMemoryMap();
+            }
+        }
+
+        // Puts the memory map in place that the paging ports ask for, and notes which quarters of the address space
+        // now hold memory the ULA or the gate array holds the processor for.
+        private void ApplyMemoryMap()
+        {
+            if (_banks == null) return;
+
+            // "D3 switches screens" ($7FFD); the memory maps do not change which bank is shown.
+            _ula.SetScreenSource(_screenBank7 ? _banks[7] : _banks[5], 0);
+
+            if (_windows == null)
+            {
+                // 128 and +2: bank 5 at $4000, bank 2 at $8000, the chosen bank at $C000, one of two ROMs at $0000.
+                _pagedC000?.SelectBank(_ramBank);
+                _bus.SetOverlayEnabled("ROM1", _rom1);
+                _bus.SetOverlayEnabled("ROM0", !_rom1);
+                _heldQuarters = HeldQuarterOfTheUla | (_contention.IsContendedBank(_ramBank) ? 0b1000 : 0);
+                return;
+            }
+
+            // +2A and +3 ("ZX Spectrum +3" manual, chapter 8, part 24). Bit 0 of $1FFD clear: as the 128, with the
+            // ROM number made of bit 2 of $1FFD (high) and bit 4 of $7FFD (low). Bit 0 set: RAM in all four quarters,
+            // the map picked by bits 2 and 1.
+            bool ramOnly = (_map1FFD & 0x01) != 0;
+            int rom = ((_map1FFD & 0x04) >> 1) | (_rom1 ? 1 : 0);
+            int held = 0;
+            for (int quarter = 0; quarter < 4; quarter++)
+            {
+                int bank;
+                if (ramOnly) bank = Snapshot.SpectrumSnapshot.RamOnlyBank(_map1FFD, quarter);
+                else if (quarter == 0) continue;   // a ROM is there
+                else bank = quarter == 1 ? 5 : quarter == 2 ? 2 : _ramBank;
+
+                _windows[quarter].SelectBank(bank);
+                if (_contention.IsContendedBank(bank)) held |= 1 << quarter;
+            }
+            for (int n = 0; n < s_plus3RomNames.Length; n++)
+            {
+                _bus.SetOverlayEnabled(s_plus3RomNames[n], !ramOnly && n == rom);
+            }
+            _heldQuarters = held;
         }
 
         private static Components BuildComponents(ZXSpectrumConfig cfg)
         {
-            if (!cfg.IsSupported)
-                throw new NotImplementedException($"{cfg.DisplayName} variant not yet supported");
-
             // Resolve every ROM slot from disk (ROOT/Machines/ZXSpectrum/ROMs) — no
             // ROM is embedded. RomManager verifies filename + size + MD5. A missing
             // slot yields a zero-filled 16 KB image (the machine constructs but boots
             // black) and the report surfaces the gap to the host.
             IReadOnlyList<RomSlotResult> report = RomManager.Resolve(RomMachineType(cfg.Variant));
             byte[] rom48 = FindRom(report, "system48") ?? new byte[0x4000];
+
+            if (cfg.HasPlus3Paging)
+            {
+                // The gate array of the +2A and the +3 (IC1, Amstrad 40077) has the times of the ULA of the 128 and its
+                // own rules for holding the processor (comp.sys.sinclair FAQ, "128K ZX Spectrum Reference", section
+                // "ZX Spectrum +2A / +3").
+                Ula gateArray = new Ula(UlaVariant.GateArray40077);
+                byte[][] banks3 = new byte[8][];
+                for (int i = 0; i < 8; i++) banks3[i] = new byte[0x4000];
+                banks3[5] = gateArray.ScreenRam;   // bank 5 is the memory the gate array shows
+                PagedRamWindow[] windows = new PagedRamWindow[4];
+                windows[0] = new PagedRamWindow(0x0000, banks3, 0, "Paged_0000");
+                windows[1] = new PagedRamWindow(0x4000, banks3, 5, "Paged_4000");
+                windows[2] = new PagedRamWindow(0x8000, banks3, 2, "Paged_8000");
+                windows[3] = new PagedRamWindow(0xC000, banks3, 0, "Paged_C000");
+
+                // Four ROMs of 16 KB: "ROM 0: 128k editor, menu system and self-test program, ROM 1: 128k syntax
+                // checker, ROM 2: +3DOS, ROM 3: 48 BASIC" (the FAQ section named above). The 48K ROM stands in for a
+                // missing one, as on the 128; the machine then does not reach its menu.
+                string[] slots = cfg.Plus3RomSlots!;
+                byte[][] roms = new byte[slots.Length][];
+                for (int n = 0; n < slots.Length; n++) roms[n] = FindRom(report, slots[n]) ?? rom48;
+
+                SystemBus.SystemBus bus3 = BuildBusPlus3(gateArray, windows, roms);
+                return new Components(bus3, gateArray, windows[3], banks3, report, windows);
+            }
 
             if (cfg.IsAtLeast128K)
             {
@@ -481,12 +612,12 @@ namespace RetroCore.Machines.ZXSpectrum
                 byte[] rom1 = FindRom(report, cfg.BasicRomSlot!) ?? rom48;
 
                 SystemBus.SystemBus bus128 = BuildBus128K(ula128, banks, paged, rom0, rom1);
-                return new Components(bus128, ula128, paged, banks, report);
+                return new Components(bus128, ula128, paged, banks, report, null);
             }
 
             Ula ula = new Ula(UlaVariant.Ula48K);
             SystemBus.SystemBus bus = cfg.Variant == ZXSpectrumVariant.Spectrum16K ? BuildBus16K(ula, rom48) : BuildBus48K(ula, rom48);
-            return new Components(bus, ula, null, null, report);
+            return new Components(bus, ula, null, null, report, null);
         }
 
         // The class whose [MachineRom] slots a variant uses: a file picked for one model in the ROM
@@ -499,6 +630,8 @@ namespace RetroCore.Machines.ZXSpectrum
                 case ZXSpectrumVariant.SpectrumPlus: return typeof(ZXSpectrumPlusMachine);
                 case ZXSpectrumVariant.Spectrum128: return typeof(ZXSpectrum128Machine);
                 case ZXSpectrumVariant.SpectrumPlus2: return typeof(ZXSpectrumPlus2Machine);
+                case ZXSpectrumVariant.SpectrumPlus2A: return typeof(ZXSpectrumPlus2AMachine);
+                case ZXSpectrumVariant.SpectrumPlus3: return typeof(ZXSpectrumPlus3Machine);
                 default: return typeof(ZXSpectrumMachine);
             }
         }
@@ -585,6 +718,38 @@ namespace RetroCore.Machines.ZXSpectrum
             return bus;
         }
 
+        // ── +2A / +3 bus ────────────────────────────────────────────────────
+
+        private static SystemBus.SystemBus BuildBusPlus3(Ula gateArray, PagedRamWindow[] windows, byte[][] roms)
+        {
+            // Each quarter of the address space is a window on the eight RAM banks, because the maps of RAM only
+            // (bit 0 of $1FFD) put a bank in every quarter: 0, 1, 2, 3; 4, 5, 6, 7; 4, 5, 6, 3; or 4, 7, 6, 3
+            // ("ZX Spectrum +3" manual, chapter 8, part 24). The gate array is therefore not the memory at $4000
+            // here; bank 5 is its picture memory, and it shares that array with the windows.
+            SystemBus.SystemBus bus = new MachineBuilder()
+                .WithCpuType(CpuArchitecture.Z80)
+                .Memory()
+                    .Chip(windows[0], "Paged_0000")                   // $0000-$3FFF, under the ROMs
+                    .Chip(windows[1], "Paged_4000")                   // $4000-$7FFF (bank 5 in the usual map)
+                    .Chip(windows[2], "Paged_8000")                   // $8000-$BFFF (bank 2 in the usual map)
+                    .Chip(windows[3], "Paged_C000")                   // $C000-$FFFF (the bank picked by $7FFD)
+                .IO()
+                    .ScheduledChip(gateArray, "ULA")                  // port $FE; attached to the ports by the machine
+                .Build();
+
+            // The four ROMs lie over the window at $0000. A write to a ROM is lost: it must not reach the RAM bank
+            // that the window under it happens to show. ROM 0 is the one at power-on (both paging ports 0).
+            for (int n = roms.Length - 1; n >= 0; n--)
+            {
+                bus.InstallOverlay(0x0000, 0x3FFF, roms[n], readOnly: true, s_plus3RomNames[n], enabled: n == 0,
+                    disableOnWrite: false, dropsWrites: true);
+            }
+
+            // The whole port address counts: $7FFD, $1FFD, $0FFD, $2FFD and $3FFD differ in the high byte only.
+            bus.SetIOPortMask(16);
+            return bus;
+        }
+
         // Find a resolved ROM slot's bytes, or null when the slot is unsatisfied
         // (missing file, wrong size, or MD5 mismatch — all reported in the report).
         private static byte[]? FindRom(IReadOnlyList<RomSlotResult> report, string slot)
@@ -634,13 +799,18 @@ namespace RetroCore.Machines.ZXSpectrum
             // 128K only — the resolved ROM-slot report; null on the 48K models.
             public readonly IReadOnlyList<RomSlotResult>? RomReport;
 
-            public Components(SystemBus.SystemBus bus, Ula ula, PagedRamWindow? paged, byte[][]? banks, IReadOnlyList<RomSlotResult>? romReport)
+            // +2A and +3 only: the windows at $0000, $4000, $8000 and $C000; the last one is Paged too.
+            public readonly PagedRamWindow[]? Windows;
+
+            public Components(SystemBus.SystemBus bus, Ula ula, PagedRamWindow? paged, byte[][]? banks, IReadOnlyList<RomSlotResult>? romReport,
+                PagedRamWindow[]? windows)
             {
                 Bus = bus;
                 Ula = ula;
                 Paged = paged;
                 Banks = banks;
                 RomReport = romReport;
+                Windows = windows;
             }
         }
 
@@ -825,6 +995,10 @@ namespace RetroCore.Machines.ZXSpectrum
             _beeper.Reset();
             _keyboard.Reset();
             _ay?.Reset();
+
+            // The disk controller is not on the bus as a device of its own, so the bus does not reset it.
+            _fdc?.Reset();
+            SetDiskMotor(false);
             // The AY's divide-by-2 is now the scheduler's TickInterval, so there is no
             // accumulator left to clear here. ResetDeviceScheduler is deliberately NOT
             // called: the registrations are built once in the constructor and must survive
@@ -833,7 +1007,12 @@ namespace RetroCore.Machines.ZXSpectrum
             // 128K: restore the power-on paging (bank 0 at $C000, screen bank 5,
             // ROM 0 selected) — _bus.Reset() cleared the paging port's lock but not
             // the bank/overlay state, so re-apply the default explicitly.
-            if (_config.IsAtLeast128K) ApplyPaging(ramBank: 0, screenBank7: false, rom1: false, lockPaging: false);
+            // A +2A and a +3 also start with $1FFD at 0: the usual map and ROM 0.
+            if (_config.IsAtLeast128K)
+            {
+                _map1FFD = 0;
+                ApplyPaging(ramBank: 0, screenBank7: false, rom1: false, lockPaging: false);
+            }
 
             _cpu.Registers.PC = 0x0000;
             RunState = MachineRunState.Stopped;
@@ -892,6 +1071,13 @@ namespace RetroCore.Machines.ZXSpectrum
         /// T-states of a frame, and the ULA holds nothing before T-state 14335 (14361 on the 128K).
         /// </para>
         /// <para>
+        /// The gate array of the +2A and the +3 holds the Z80 at the start of a memory cycle only: a T-state in which
+        /// the Z80 works inside is not held ("on the +2A/+3, these entries are combined into just one. This means
+        /// that, for example, JR becomes pc:4,pc+1:8"), and no port cycle is ("Port 0xfe is not" contended; "whether
+        /// ports 0x7ffd and 0x1ffd are contended is currently unknown"). Source: comp.sys.sinclair FAQ, "128K ZX
+        /// Spectrum Reference", section "ZX Spectrum +2A / +3".
+        /// </para>
+        /// <para>
         /// The wait is worked out at once, from the T-state of the frame the Z80 has reached. The chips themselves
         /// are stepped later, in one go: before a store into memory the ULA shares (the picture may be in it),
         /// before the data of a port cycle moves (the ULA, the loudspeaker, the tape, the sound chip and the
@@ -908,6 +1094,9 @@ namespace RetroCore.Machines.ZXSpectrum
             private readonly Ula _ula;
             private readonly UlaContention _contention;
             private readonly int _frameTStates;
+
+            // The gate array of the +2A and the +3 holds the Z80 at the start of a memory cycle only.
+            private readonly bool _memoryCyclesOnly;
 
             // T-states the Z80 has done and the chips have not.
             private int _ahead;
@@ -931,6 +1120,7 @@ namespace RetroCore.Machines.ZXSpectrum
                 _ula = machine._ula;
                 _contention = machine._contention;
                 _frameTStates = machine._ula.TStatesPerFrame;
+                _memoryCyclesOnly = machine._contention.HoldsMemoryCyclesOnly;
             }
 
             /// <inheritdoc/>
@@ -938,14 +1128,18 @@ namespace RetroCore.Machines.ZXSpectrum
             {
                 _ahead += tStates;
 
-                bool shared = _contention.IsContended(address, _machine._bankAtC000);
+                // Whether the address is in memory the chip holds the Z80 for: one bit for each 16 KB.
+                bool shared = ((_machine._heldQuarters >> (address >> 14)) & 1) != 0;
                 bool held;
                 switch (cycle)
                 {
                     case Z80BusCycle.OpcodeFetch:
                     case Z80BusCycle.MemoryRead:
-                    case Z80BusCycle.Internal:
                         held = shared;
+                        _meetsAChip = false;
+                        break;
+                    case Z80BusCycle.Internal:
+                        held = shared && !_memoryCyclesOnly;
                         _meetsAChip = false;
                         break;
                     case Z80BusCycle.MemoryWrite:
@@ -954,16 +1148,16 @@ namespace RetroCore.Machines.ZXSpectrum
                         break;
                     case Z80BusCycle.PortRead:
                     case Z80BusCycle.PortWrite:
-                        held = shared;
+                        held = shared && !_memoryCyclesOnly;
                         _meetsAChip = true;
                         break;
                     case Z80BusCycle.PortT2:
-                        held = shared || (address & 1) == 0;
+                        held = !_memoryCyclesOnly && (shared || (address & 1) == 0);
                         _meetsAChip = true;
                         break;
                     case Z80BusCycle.PortTW:
                     case Z80BusCycle.PortT3:
-                        held = shared && (address & 1) != 0;
+                        held = !_memoryCyclesOnly && shared && (address & 1) != 0;
                         _meetsAChip = true;
                         break;
                     default:

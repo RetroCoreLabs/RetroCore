@@ -53,7 +53,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         Year = 1980)]
     [ChipRegisterMap(typeof(Upd765Register))]
     [ChipIndirectRegisterMap(typeof(Upd765InternalRegister), RegionName = "Internal registers")]
-    public class UPD765FDC : ChipBase, IIODevice, IWakeableDevice, IStorageCallbackReceiver, IIndirectRegisterFile
+    public partial class UPD765FDC : ChipBase, IIODevice, IWakeableDevice, IStorageCallbackReceiver, IIndirectRegisterFile
     {
         // ── Fields ───────────────────────────────────────────────────────────────
 
@@ -284,7 +284,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             _currentHead = new byte[4];
             _physicalCylinder = new byte[4]; // real head position (clamped to track range), see ExecuteSeek
             _diskChange = new bool[4]; // per-drive DSKCHG latch (DIR bit 7), see field remark
-            _sectorBuffer = new byte[4096]; // max sector size (1024) plus headroom
+            _sectorBuffer = new byte[16384]; // the biggest sector: size code 7, 16384 bytes
             _seekEndNs = new long[4];
             _seekEndSt0 = new StatusRegister0[4];
             _sectorSize = 512;
@@ -431,6 +431,8 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             _dmaBytesRemaining = 0;
             _dmaTransferActive = false;
             _writeInProgress = false;
+            _idDisk = null;
+            _formatting = false;
 
             _currentSector = 0;
             _endOfTrack = 0;
@@ -690,7 +692,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             _dmaBufferIndex++;
             _dmaBytesRemaining--;
             _bytesTransferred++;
-            UpdateDRQLine(false);
+            ByteMoved();
             return _dataLatch;
         }
 
@@ -716,6 +718,11 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             _wake?.Invoke();   // the DMA moves a byte: bring the controller up to now
             if (!_dmaTransferActive || !_byteWaiting)
                 return;
+            if (_formatting)
+            {
+                TakeFormatByte(data);
+                return;
+            }
 
             _byteWaiting = false;
             if (_dmaBufferIndex < _sectorBuffer.Length)
@@ -725,18 +732,19 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
                 _dmaBytesRemaining--;
                 _bytesTransferred++;
             }
-            UpdateDRQLine(false);
+            ByteMoved();
 
             // The sector's last byte: write it to the image now.
             if (_dmaBytesRemaining <= 0)
             {
-                FloppyDrive disk = _drives[_selectedDrive];
-                bool success = disk.WriteSector(
-                    _currentCylinder[_selectedDrive],
-                    _currentHead[_selectedDrive],
-                    _currentSector,
-                    _sectorBuffer,
-                    _sectorSize);
+                bool success = _idDisk != null
+                    ? WriteIdSector()
+                    : _drives[_selectedDrive].WriteSector(
+                        _currentCylinder[_selectedDrive],
+                        _currentHead[_selectedDrive],
+                        _currentSector,
+                        _sectorBuffer,
+                        _sectorSize);
                 if (!success)
                 {
                     _st1 |= StatusRegister1.DE;
@@ -807,7 +815,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             _dmaTransferActive = false;
             _writeInProgress = false;
             _byteWaiting = false;
-            UpdateDRQLine(false);
+            ByteMoved();
             _st0 = (StatusRegister0)((byte)_st0 & 0x3F); // clear IC
             _st0 |= (StatusRegister0)InterruptCode.Abnormal;
             PrepareResultPhase();
@@ -830,11 +838,11 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         public void TerminalCount()
         {
             _wake?.Invoke();   // the Terminal Count moves the next timed step
-            if (!_dmaTransferActive)
+            if (!_dmaTransferActive || _formatting)
                 return;
             _dmaTransferActive = false;
             _byteWaiting = false;
-            UpdateDRQLine(false);
+            ByteMoved();
 
             // For a WRITE DATA transfer, a complete sector was already written by DmaWrite
             // when its last byte arrived. Only a sector cut short by the Terminal Count is
@@ -844,13 +852,14 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             {
                 // The rest of the data field is written as zeros (datasheet, above).
                 Array.Clear(_sectorBuffer, _dmaBufferIndex, _sectorSize - _dmaBufferIndex);
-                FloppyDrive disk = _drives[_selectedDrive];
-                bool success = disk.WriteSector(
-                    _currentCylinder[_selectedDrive],
-                    _currentHead[_selectedDrive],
-                    _currentSector,
-                    _sectorBuffer,
-                    _sectorSize);
+                bool success = _idDisk != null
+                    ? WriteIdSector()
+                    : _drives[_selectedDrive].WriteSector(
+                        _currentCylinder[_selectedDrive],
+                        _currentHead[_selectedDrive],
+                        _currentSector,
+                        _sectorBuffer,
+                        _sectorSize);
                 if (!success)
                 {
                     _st0 = (StatusRegister0)((byte)_st0 & 0x3F); // clear IC
@@ -865,7 +874,10 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             // mid-sector keep the current sector (incomplete). R is not wrapped at the track
             // boundary — the BIOS computes sectors_read = R_end - R_start and subtracts.
             if (_dmaBytesRemaining == 0)
+            {
                 _currentSector++;
+                _idR++;
+            }
 
             _step = TimedStep.FinishSector;
             _stepAtNs = _sectorDataStartNs + (_sectorSize + DataCrcBytes) * ByteTimeNs();
@@ -935,8 +947,16 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
                 return 0xFF;
             }
 
-            // Execution-phase PIO and the idle/command phases have no live read here.
-            return _currentPhase == FdcPhase.Execution ? (byte)0x00 : (byte)0xFF;
+            if (_currentPhase == FdcPhase.Execution)
+            {
+                // Non-DMA mode: the processor takes each byte of a read from the data register (see RequestByte).
+                if (_nonDmaMode && _dmaTransferActive && !_writeInProgress && !_formatting)
+                    return peek ? _dataLatch : DmaRead();
+                return 0x00;
+            }
+
+            // The idle and command phases have nothing to read.
+            return 0xFF;
         }
 
         private void WriteDataRegister(byte value)
@@ -966,7 +986,12 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
                 if (_commandFifo.Count >= _expectedParameterCount + 1)
                     ExecuteCommand();
             }
-            // Execution-phase PIO writes are not modelled (DMA path is used).
+            else if (_currentPhase == FdcPhase.Execution && _nonDmaMode && (_writeInProgress || _formatting))
+            {
+                // Non-DMA mode: the processor hands each byte of a write or of a format to the data register
+                // (see RequestByte).
+                DmaWrite(value);
+            }
         }
 
         // ── Private methods — DOR ────────────────────────────────────────────────
@@ -1037,6 +1062,10 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         // The level the IRQ line should have now.
         private bool IrqLineWanted()
         {
+            // Without the adapter of a PC the INT pin is the line (see UseOwnLines).
+            if (_ownLines)
+                return _irqPending;
+
             // IRQ requires both NRESET=1 and DMA_IRQ_EN=1 (per the IBM PC wiring).
             bool controllerNotInReset = (_dor & DigitalOutputRegister.NRESET) != 0;
             bool irqEnabled = (_dor & DigitalOutputRegister.DMA_IRQ_EN) != 0;
@@ -1045,8 +1074,9 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
 
         private void UpdateDRQLine(bool requesting)
         {
-            // DRQ propagates only when NRESET=1 and DMA_IRQ_EN=1.
-            bool dorEnabled = (_dor & (DigitalOutputRegister.NRESET | DigitalOutputRegister.DMA_IRQ_EN))
+            // DRQ propagates only when NRESET=1 and DMA_IRQ_EN=1; without the adapter of a PC the DRQ pin is the
+            // line (see UseOwnLines).
+            bool dorEnabled = _ownLines || (_dor & (DigitalOutputRegister.NRESET | DigitalOutputRegister.DMA_IRQ_EN))
                 == (DigitalOutputRegister.NRESET | DigitalOutputRegister.DMA_IRQ_EN);
 
             OnDRQ?.Invoke(requesting && dorEnabled);
@@ -1091,12 +1121,51 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             }
         }
 
+        // The commands that work on the ID fields of a track.
+        private static bool IsTrackDiskCommand(FdcCommand command)
+        {
+            return command == FdcCommand.READ_DATA || command == FdcCommand.READ_DELETED_DATA
+                || command == FdcCommand.WRITE_DATA || command == FdcCommand.WRITE_DELETED_DATA
+                || command == FdcCommand.FORMAT_TRACK || command == FdcCommand.READ_ID;
+        }
+
         private void ExecuteCommand()
         {
             _currentPhase = FdcPhase.Execution;
             _msr |= MainStatusRegister.CB; // controller busy
+            _idDisk = null;
+            _formatting = false;
 
             FdcCommand command = (FdcCommand)_currentCommand;
+
+            // A disk that keeps its ID fields has its own read, write, format and read ID (UPD765FDC.TrackDisk.cs).
+            // The two commands for deleted data are built for such a disk only: a plain image has no data marks.
+            if (IsTrackDiskCommand(command) && CommandIsForTrackDisk())
+            {
+                switch (command)
+                {
+                    case FdcCommand.READ_DATA:
+                        ExecuteTransferOnTrackDisk(write: false, deletedCommand: false);
+                        break;
+                    case FdcCommand.READ_DELETED_DATA:
+                        ExecuteTransferOnTrackDisk(write: false, deletedCommand: true);
+                        break;
+                    case FdcCommand.WRITE_DATA:
+                        ExecuteTransferOnTrackDisk(write: true, deletedCommand: false);
+                        break;
+                    case FdcCommand.WRITE_DELETED_DATA:
+                        ExecuteTransferOnTrackDisk(write: true, deletedCommand: true);
+                        break;
+                    case FdcCommand.FORMAT_TRACK:
+                        ExecuteFormatOnTrackDisk();
+                        break;
+                    default:
+                        ExecuteReadIdOnTrackDisk();
+                        break;
+                }
+                return;
+            }
+
             switch (command)
             {
                 case FdcCommand.SPECIFY:
@@ -1168,7 +1237,8 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             byte head = (byte)((hds >> 2) & 0x01);
 
             _selectedDrive = drive;
-            FloppyDrive disk = _drives[drive];
+            int line = DriveOfUnit(drive);
+            FloppyDrive disk = _drives[line];
 
             _st3 = (StatusRegister3)drive; // US0/US1
             if (head != 0)
@@ -1190,7 +1260,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             {
                 // T0 reflects the PHYSICAL head position (clamped to the track range in
                 // ExecuteSeek), so a 40-track drive seeked past its limit reads T0 early.
-                if (_physicalCylinder[drive] == 0)
+                if (_physicalCylinder[line] == 0)
                     _st3 |= StatusRegister3.T0;
                 // TS is a drive signal: a single-sided diskette in a two-sided drive still
                 // reports two-sided, so this reads the drive's heads, not the diskette's.
@@ -1201,8 +1271,13 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
                 if (disk.Ready)
                 {
                     _st3 |= StatusRegister3.RY;
-                    if (disk.WriteProtected)
+                    // A disk that keeps its ID fields says itself whether it is protected.
+                    if (disk.TrackDisk != null ? disk.TrackDisk.IsWriteProtected : disk.WriteProtected)
                         _st3 |= StatusRegister3.WP;
+                }
+                else if (EmptyDriveReadsWriteProtected)
+                {
+                    _st3 |= StatusRegister3.WP;
                 }
             }
 
@@ -1367,6 +1442,10 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         /// </remarks>
         private int AdapterSelectedDrive()
         {
+            // Without the adapter of a PC the unit select lines of the command pick the drive (see UseOwnLines).
+            if (_ownLines)
+                return DriveOfUnit(_selectedDrive);
+
             int d = (int)(_dor & (DigitalOutputRegister.DSEL0 | DigitalOutputRegister.DSEL1));
             return ((byte)_dor & (0x10 << d)) != 0 ? d : -1;
         }
@@ -1703,6 +1782,11 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             _currentPhase = FdcPhase.Execution;
             _msr |= MainStatusRegister.CB;
             _msr &= ~MainStatusRegister.RQM;
+
+            // NEC's application note for the uPD765 (March 1979), Table 2, bit DB5: "The FDC is in the non-DMA
+            // mode. This bit is set only during execution mode. When DB5 goes low, execution phase has ended."
+            if (_nonDmaMode)
+                _msr |= MainStatusRegister.NDMA;
         }
 
         /// <summary>
@@ -1827,13 +1911,18 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
                     // Schedule first: the DMA may take the byte and send the Terminal Count
                     // inside the DRQ call, and the Terminal Count sets the next step itself.
                     ScheduleNextByte();
-                    UpdateDRQLine(true);
+                    RequestByte();
                     return;
 
                 case TimedStep.SectorEnd:
                     if (_byteWaiting)
                     {
                         EndWithOverrun();
+                        return;
+                    }
+                    if (_idDisk != null)
+                    {
+                        IdSectorEnd();
                         return;
                     }
                     if (!StepToNextSector())
@@ -1860,6 +1949,18 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
 
                 case TimedStep.ReadIdDone:
                     EndWithCommandAddress(_readIdSector);
+                    return;
+
+                case TimedStep.IdEnd:
+                    PrepareResultPhase();
+                    return;
+
+                case TimedStep.FormatByte:
+                    FormatByteDue();
+                    return;
+
+                case TimedStep.FormatEnd:
+                    FormatEnd();
                     return;
             }
         }
@@ -2098,6 +2199,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         private void EnterResultPhase()
         {
             _currentPhase = FdcPhase.Result;
+            _msr &= ~MainStatusRegister.NDMA; // the execution phase has ended
             _msr |= MainStatusRegister.DIO; // FDC → CPU
             _msr |= MainStatusRegister.RQM; // ready for read
             _msr |= MainStatusRegister.CB;  // still busy
@@ -2127,10 +2229,21 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             _resultFifo.Enqueue((byte)_st0);
             _resultFifo.Enqueue((byte)_st1);
             _resultFifo.Enqueue((byte)_st2);
-            _resultFifo.Enqueue(_currentCylinder[_selectedDrive]);
-            _resultFifo.Enqueue(_currentHead[_selectedDrive]);
-            _resultFifo.Enqueue(_currentSector); // R — next sector after the last transferred
-            _resultFifo.Enqueue(_sectorSizeCode); // N
+            if (_idDisk != null)
+            {
+                // A disk that keeps its ID fields: the ID register as the command left it.
+                _resultFifo.Enqueue(_idC);
+                _resultFifo.Enqueue(_idH);
+                _resultFifo.Enqueue(_idR);
+                _resultFifo.Enqueue(_idN);
+            }
+            else
+            {
+                _resultFifo.Enqueue(_currentCylinder[_selectedDrive]);
+                _resultFifo.Enqueue(_currentHead[_selectedDrive]);
+                _resultFifo.Enqueue(_currentSector); // R — next sector after the last transferred
+                _resultFifo.Enqueue(_sectorSizeCode); // N
+            }
 
             _irqPending = true;
             UpdateIRQLine();
@@ -2161,6 +2274,15 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
 
             // READ ID has read the next ID field.
             ReadIdDone,
+
+            // A command on a disk with ID fields ends now without its data: the reason bits are set.
+            IdEnd,
+
+            // FORMAT A TRACK asks for the next ID byte.
+            FormatByte,
+
+            // FORMAT A TRACK: the index hole has come round, the track is written.
+            FormatEnd,
         }
 
         /// <summary>
@@ -2207,6 +2329,24 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
             public bool Ready { get; set; }
 
             public bool WriteProtected { get; set; }
+
+            /// <summary>
+            /// The disk in the drive when it keeps its ID fields; <c>null</c> for a plain image and for an empty drive.
+            /// </summary>
+            public IFloppyTrackDisk? TrackDisk { get; private set; }
+
+            // Puts a disk that keeps its ID fields into the drive. The drive keeps its own tracks and heads; the
+            // plain geometry is set to nine sectors of 512 bytes, which only picks the turning speed (300 rpm).
+            public void InsertTrackDisk(IFloppyTrackDisk disk)
+            {
+                EjectMedia();
+                TrackDisk = disk;
+                Ready = true;
+                WriteProtected = disk.IsWriteProtected;
+                SectorsPerTrack = 9;
+                SectorSize = 512;
+                MediaDataRate = DataRate250Kbps;
+            }
 
             public int Tracks { get; set; }
 
@@ -2289,6 +2429,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
                 _diskStream = null;
                 _blockRead = null;
                 _blockWrite = null;
+                TrackDisk = null;
                 _imagePath = string.Empty;
                 Ready = false;
                 WriteProtected = false;

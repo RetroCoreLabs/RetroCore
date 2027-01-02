@@ -35,10 +35,16 @@ namespace RetroCore.Machines.ZXSpectrum
         /// </summary>
         SpectrumPlus2,
 
-        /// <summary>ZX Spectrum +2A (1987) — +3 ROM set, $1FFD special paging. Follow-up.</summary>
+        /// <summary>
+        /// ZX Spectrum +2A, made by Amstrad: four ROMs, the second paging port <c>$1FFD</c> with its memory maps of RAM
+        /// only, a printer port, and the cassette recorder of the +2. The +3 without the disk controller and drive.
+        /// </summary>
         SpectrumPlus2A,
 
-        /// <summary>ZX Spectrum +3 (1987) — adds the 3" floppy (uPD765A). Follow-up.</summary>
+        /// <summary>
+        /// ZX Spectrum +3, made by Amstrad: the +2A board with a uPD765A disk controller and a built-in drive for
+        /// 3 inch disks in place of the cassette recorder.
+        /// </summary>
         SpectrumPlus3
     }
 }

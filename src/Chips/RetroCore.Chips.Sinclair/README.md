@@ -13,9 +13,13 @@ Currently ships:
   beam moves, so border stripes, multicolour and a screen switch in the middle
   of a picture are shown. `UlaContention` calculates how long the processor
   has to wait for the picture memory. Implemented as
-  `IDisplayChip + IIODevice` (port `$FE`). Two timing variants: `Ula48K`
-  (224 T-states/line × 312 lines = 69888 T-states/frame) and `Ula128K`
-  (228 × 311 = 70908).
+  `IDisplayChip + IIODevice` (port `$FE`). Three variants: `Ula48K`
+  (224 T-states/line × 312 lines = 69888 T-states/frame), `Ula128K`
+  (228 × 311 = 70908) and `GateArray40077`, the gate array of the +2A and
+  the +3: the times of the 128K, its own waits (1, 0, 7, 6, 5, 4, 3, 2 from
+  T-state 14365, for the banks 4 to 7, at the start of a memory cycle only),
+  255 on the data bus for a port that no device answers, and bit 6 of port
+  `$FE` from the tape alone.
 
 - **Beeper** — the sound pin of the ULA with what it drives: the loudspeaker of
   the 48K, or the television sound of the 128. Takes the loudspeaker bit and the

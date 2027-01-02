@@ -153,7 +153,8 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// </exception>
         /// <exception cref="NotSupportedException">
         /// The state is of a 48K and its stack pointer is below <c>$4002</c>: the format keeps the program counter on the
-        /// stack, and the two bytes would lie in the ROM. Or the state is of a 16K, which the format has no way to name.
+        /// stack, and the two bytes would lie in the ROM. Or the state is of a 16K, which the format has no way to name,
+        /// or of a +2A or a +3, whose port <c>$1FFD</c> the format has no place for.
         /// </exception>
         public static byte[] Write(SpectrumSnapshot state)
         {
@@ -164,6 +165,13 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                 // counter on the stack, which on a 16K can point above the memory.
                 throw new NotSupportedException(
                     "A .sna file cannot say that it comes from a ZX Spectrum 16K; it would be a saved game of a 48K. Save as .z80 or .szx.");
+            }
+            if (state.HasPlus3Paging)
+            {
+                // The 128K form has one byte for port $7FFD and no place for port $1FFD, which picks two of the four
+                // ROMs and the memory maps of RAM only. A file without it would start in the wrong ROM.
+                throw new NotSupportedException(
+                    "A .sna file has no place for port $1FFD of the ZX Spectrum +2A and +3, so the machine could not be set up from it. Save as .z80 or .szx.");
             }
             bool is128K = state.HasPaging;
             int top = state.TopBank;

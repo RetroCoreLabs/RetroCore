@@ -117,6 +117,10 @@ namespace RetroCore.Chips.Sinclair
         private bool _earBit;
         private bool _earInput;
 
+        // The gate array of the +2A and the +3: nothing of the picture memory on the data bus, and bit 6 of port $FE
+        // from the tape alone.
+        private readonly bool _gateArray;
+
         /// <summary>
         /// What a read of the bus gives when nothing drives it.
         /// </summary>
@@ -201,6 +205,7 @@ namespace RetroCore.Chips.Sinclair
             ArgumentOutOfRangeException.ThrowIfGreaterThan(border, UlaConstants.MaximumBorder);
 
             _timing = UlaTiming.For(variant);
+            _gateArray = variant == UlaVariant.GateArray40077;
             _tStatesPerLine = _timing.TStatesPerLine;
             _border = border;
             _width = UlaConstants.ScreenWidth + (border * 2);
@@ -236,7 +241,8 @@ namespace RetroCore.Chips.Sinclair
                 // The chip has this one mode and no other.
                 SupportedVideoModes = new[] { "256x192 — 32x24 attribute cells, 2-of-16 colours per cell + BRIGHT + FLASH" },
                 // 48K: 14 MHz, a quarter of it for the processor. 128K: 17.73 MHz, a fifth of it for the processor.
-                CrystalHz = variant == UlaVariant.Ula128K ? 17_734_475 : 14_000_000
+                // The crystal of the +2A and the +3 was not read from their circuit diagram, so none is stated (0).
+                CrystalHz = variant == UlaVariant.Ula128K ? 17_734_475 : variant == UlaVariant.Ula48K ? 14_000_000 : 0
             };
         }
 
@@ -289,11 +295,15 @@ namespace RetroCore.Chips.Sinclair
         /// A program reads it from a port that no device answers. The Z80 takes the byte in the last T-state of the port
         /// cycle, so the machine asks when that T-state has been done.
         /// Source: Sinclair Wiki, "Floating bus", https://sinclair.wiki.zxnet.co.uk/wiki/Floating_bus.
+        /// The gate array of the +2A and the +3 always gives $FF: "reading from a non-existing port (eg 0xff) will
+        /// always return 255, and not give any screen/attribute bytes as it does on the 48K/128K/+2" (comp.sys.sinclair
+        /// FAQ, "128K ZX Spectrum Reference", section "ZX Spectrum +2A / +3").
         /// </remarks>
         public byte FloatingBus
         {
             get
             {
+                if (_gateArray) return IdleBus;
                 // The last T-state of a line has no fetch, so the line before this one does not matter.
                 if (_lineTState == 0) return IdleBus;
                 UlaStep last = _lineSteps[_lineTState - 1];
@@ -745,6 +755,9 @@ namespace RetroCore.Chips.Sinclair
         /// https://worldofspectrum.org/faq/reference/48kreference.htm. That a high level from either side gives 1 while a
         /// tape plays is an assumption; the page does not say it. An Issue 2 machine, where bit 3 counts too, is not
         /// modelled, nor the short time that the level needs to fall.
+        /// With the gate array of the +2A and the +3 the bit comes from the tape alone: it "does not show the same
+        /// dependence on what was written to Port 0xfe as it does on the other machines, and always returns 0 if there
+        /// is no signal" (the FAQ page of the 128K, section "ZX Spectrum +2A / +3").
         /// </remarks>
         /// <param name="port">
         /// The port address; its high byte selects the rows of the keyboard.
@@ -758,7 +771,7 @@ namespace RetroCore.Chips.Sinclair
         private byte ReadPort(uint port, UlaKeyboardScanHandler? keyboard)
         {
             int value = keyboard != null ? keyboard((byte)(port >> 8)) & NoKeys : NoKeys;
-            if (_earInput || _earBit) value |= (int)UlaReadBits.EarIn;
+            if (_earInput || (_earBit && !_gateArray)) value |= (int)UlaReadBits.EarIn;
             return (byte)(value | (int)UlaReadBits.Unused5 | (int)UlaReadBits.Unused7);
         }
     }
