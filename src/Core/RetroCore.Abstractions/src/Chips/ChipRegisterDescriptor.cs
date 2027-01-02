@@ -41,6 +41,7 @@ namespace RetroCore.Abstractions.Chips
         /// <param name="byteOrder">Byte order of a wide offset-mapped register; not stated for one byte and for indirect registers.</param>
         /// <param name="onPorts">True for a port of a chip that has memory on the bus as well.</param>
         /// <param name="channelNames">Names of the channels in the order of the channel index, or null when the chip names none.</param>
+        /// <param name="debugReadGivesWrittenValue">True when the debug read of a write-only register gives the value last written.</param>
         public ChipRegisterDescriptor(
             string? bank,
             string name,
@@ -54,7 +55,8 @@ namespace RetroCore.Abstractions.Chips
             Type? bitsEnum,
             RegisterByteOrder byteOrder = RegisterByteOrder.NotStated,
             bool onPorts = false,
-            string[]? channelNames = null)
+            string[]? channelNames = null,
+            bool debugReadGivesWrittenValue = false)
         {
             Bank = bank;
             Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -69,6 +71,7 @@ namespace RetroCore.Abstractions.Chips
             ByteOrder = byteOrder;
             OnPorts = onPorts;
             ChannelNames = channelNames;
+            DebugReadGivesWrittenValue = debugReadGivesWrittenValue;
         }
 
         /// <summary>
@@ -127,16 +130,23 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>Declared access semantics.</summary>
         public RegisterAccess Access { get; }
 
+        /// <summary>
+        /// True when the debug read of a write-only register gives the value last written
+        /// (<see cref="ChipRegisterBitsAttribute.DebugReadGivesWrittenValue"/>).
+        /// </summary>
+        public bool DebugReadGivesWrittenValue { get; }
+
         /// <summary>The <see cref="FlagsAttribute"/> enum that names the register's bits, or null.</summary>
         public Type? BitsEnum { get; }
 
         /// <summary>
-        /// True unless the register is declared write-only. An indirect register is always readable: the chip hands
-        /// over what it keeps, also when a program cannot read it back.
+        /// True when a tool can show the register: every one that is not declared write-only, and a write-only one whose
+        /// debug read gives the value last written. An indirect register is always readable: the chip hands over what it
+        /// keeps, also when a program cannot read it back.
         /// </summary>
         public bool IsReadable
         {
-            get { return IsIndirect || Access != RegisterAccess.WriteOnly; }
+            get { return IsIndirect || Access != RegisterAccess.WriteOnly || DebugReadGivesWrittenValue; }
         }
 
         /// <summary>True unless the register is declared read-only. Indirect registers are never writable through tooling.</summary>

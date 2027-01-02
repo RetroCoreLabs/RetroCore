@@ -43,6 +43,30 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
+        /// The 25 registers a program can only write are marked so, and a tool still shows the value last written in each;
+        /// the four a program can read are not marked.
+        /// </summary>
+        [Test]
+        public void WriteOnlyRegisters_ShowTheValueLastWritten()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.Reset();
+            ChipRegisterDescriptor[] registers = ChipRegisterInspection.DescribeRegisters(sid);
+            Assert.That(registers.Length, Is.EqualTo(29));
+            for (int i = 0; i < registers.Length; i++)
+            {
+                bool writeOnly = registers[i].Offset < (ulong)SidRegister.POTX;
+                Assert.That(registers[i].Access == RegisterAccess.WriteOnly, Is.EqualTo(writeOnly), registers[i].Name);
+                if (!writeOnly) continue;
+
+                byte written = (byte)(0xA0 + i);
+                sid.WriteByte(Base + (uint)registers[i].Offset, written);
+                sid.WriteByte(Base + (uint)SidRegister.POTX, 0x11);
+                Assert.That(ChipRegisterInspection.ReadRegister(sid, registers[i], 0, live: false), Is.EqualTo(written), registers[i].Name);
+            }
+        }
+
+        /// <summary>
         /// The SID decodes only 5 address lines — registers mirror every 32 bytes.
         /// </summary>
         [Test]

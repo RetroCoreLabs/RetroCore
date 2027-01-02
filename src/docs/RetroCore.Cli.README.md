@@ -643,7 +643,7 @@ Always active; metadata-driven via `[Chip]`, `[ChipRegisterMap]`,
 | `chip.write <name\|#> <reg\|offset> <value>`  | Write a register by name in one write of its full width, or one byte by offset; honours `RegisterAccess.ReadOnly`. |
 | `chip.decode <name\|#> <reg> [--live]`        | Read + bit-by-bit decode via `[ChipRegisterBits]` + `[Description]`.                                      |
 | `chip.bits <name\|#> <reg>`                   | Bit definitions WITHOUT reading — always safe.                                                            |
-| `chip.dump <name\|#>`                         | Read every register in the chip's map using debug-safe peek; write-only registers render as `—`.          |
+| `chip.dump <name\|#>`                         | Read every register in the chip's map using debug-safe peek; a write-only register shows the value last written when the chip keeps it, and `—` when it does not. |
 
 ### Sound (`sound.*`, gated on `chip:ISoundChip`)
 

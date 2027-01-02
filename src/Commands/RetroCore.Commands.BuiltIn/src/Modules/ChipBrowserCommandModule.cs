@@ -280,7 +280,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (bits != null && bits.Access == RegisterAccess.WriteOnly)
+            if (bits != null && bits.Access == RegisterAccess.WriteOnly && !bits.DebugReadGivesWrittenValue)
             {
                 ctx.Output.WriteError(regLabel + " is write-only.");
                 return;
@@ -396,7 +396,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteError(regLabel + " has no [ChipRegisterBits] decode metadata. Try chip.read for the raw value.");
                 return;
             }
-            if (bits.Access == RegisterAccess.WriteOnly)
+            if (bits.Access == RegisterAccess.WriteOnly && !bits.DebugReadGivesWrittenValue)
             {
                 ctx.Output.WriteError(regLabel + " is write-only.");
                 return;
@@ -440,8 +440,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>Dump every register in the chip's map (skips side-effecting reads).</summary>
         [Command("chip.dump",
-            Description = "Read every register in the chip's map using debug-safe peek. Skips write-only registers.",
-            DetailedHelp = "Reads through IIODevice.PeekPort / IMemoryDevice.PeekByte by default — safe to call on a running machine; status registers won't be cleared, FIFOs won't advance. Write-only registers always render as '—'.")]
+            Description = "Read every register in the chip's map using debug-safe peek.",
+            DetailedHelp = "Reads through IIODevice.PeekPort / IMemoryDevice.PeekByte by default — safe to call on a running machine; status registers won't be cleared, FIFOs won't advance. A write-only register shows the value last written when the chip keeps it, and '—' when it does not.")]
         public void Dump(
             [Arg(Name = "name", Description = "Chip name or #.")] string name,
             ICommandContext ctx)
