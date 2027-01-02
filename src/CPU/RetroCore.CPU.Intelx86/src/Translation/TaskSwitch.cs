@@ -618,7 +618,19 @@ namespace RetroCore.CPU.Intelx86.Translation
             // TSS). Valid: in the GDT ("an LDT selector may not be in any table except the GDT"), inside it, and
             // an LDT descriptor (system type 2). Error code: the LDT selector, as Table 9-4 ("LDT segment") and
             // the 80286 table have it; Table 7-1 prints "New Task's TSS" for these two steps.
+            // A null LDT selector: the new task has no local table. The LDT register is left as LLDT with a null
+            // operand leaves it, "the LDTR is marked invalid. All descriptor references (except by the LAR,
+            // VERR, VERW or LSL instructions) cause a #GP fault" (LLDT, page 17-102): base 0 and limit 0, so
+            // every selector with the local bit fails the bounds check. That a TSS may hold a null LDT selector
+            // is not printed in these words; "The system also may be set up with no LDTs" (section 5.1, page
+            // 5-7) and, for the 80286, "Load the LDTR selector from the task's GDT or 0000H (null) if an LDT is
+            // not needed" (80286 manual, section 10.4.2, page 10-7) say a task without one exists. Until this
+            // was written a task with a null LDT selector kept the base and limit of the old task's LDT and
+            // could use the old task's local segments.
             cpu.LdtrSelector = sel.Ldt;
+            cpu.LdtrBase = 0;
+            cpu.LdtrLimit = 0;
+            cpu.LdtrAccess = 0;
             if ((sel.Ldt & 0xFFFCu) != 0)
             {
                 if ((sel.Ldt & 0x4u) != 0
