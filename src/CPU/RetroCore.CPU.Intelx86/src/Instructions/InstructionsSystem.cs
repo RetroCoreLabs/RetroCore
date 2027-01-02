@@ -112,7 +112,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             if ((cpu.CR0 & 0x1u) == 0) return false;       // real mode — no CPL
             if (CurrentCpl(ref cpu) == 0) return false;     // CPL = 0, OK
             // A fault: the saved CS:EIP names the privileged instruction (i486 PRM 1992,
-            // section 9.1). Until 2026-11-09 it named the next one (V86TrapRestartTests).
+            // section 9.1; V86TrapRestartTests).
             RaiseFaultOnInstruction(ref cpu, VectorGeneralProtection, 0);
             return true;
         }
@@ -155,8 +155,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // mode "Same exceptions as in Real Address Mode (because the instruction is not
             // recognized, it will not execute or perform a memory reference)" (i486 PRM 1992,
             // 486prm.txt lines 30548-30552, 30948, 33522, 33809, 34000). The check comes before
-            // the ModRM is decoded, so no operand is read. Until 2026-11-10 all six ran in both
-            // modes (SystemInstructionsOutsideProtectedModeTests).
+            // the ModRM is decoded, so no operand is read
+            // (SystemInstructionsOutsideProtectedModeTests).
             if (!cpu.Pmode || cpu.Vm)
             {
                 RaiseInvalidOpcode(ref cpu);
@@ -174,8 +174,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 default:
                     // /6 and /7 are empty in the opcode map (i486 PRM 1992, 486prm.txt lines
                     // 34712-34723) and not on Table 9-3's list of reserved opcodes that do not
-                    // raise interrupt 6 (lines 10619-10668), so they are invalid opcodes. Until
-                    // 2026-11-10 they were logged and skipped (ReservedGroupEncodingTests).
+                    // raise interrupt 6 (lines 10619-10668), so they are invalid opcodes
+                    // (ReservedGroupEncodingTests).
                     RaiseInvalidOpcode(ref cpu);
                     break;
             }
@@ -229,11 +229,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         ///  - A descriptor that is not an LDT (system type 2): #GP(selector).
         ///  - A descriptor that is not present: #NP(selector).
         /// <para>Real and virtual-8086 mode: #UD, raised by the group 6 handler before this
-        /// runs. Until 2026-11-10 real mode stored the selector.</para>
-        /// <para>Before 2026-11-02 only the selector was stored in protected mode too, so every
-        /// LDT selector failed its limit check against a zero LDT limit: MINIX 2.0.4 took a
-        /// general protection fault at its first return to a user process (POP ES of an LDT
-        /// selector) and panicked.</para>
+        /// runs.</para>
+        /// <para>The base and limit of the LDT are loaded with the selector. With the selector
+        /// alone every LDT selector fails its limit check against a zero LDT limit: MINIX 2.0.4
+        /// takes a general protection fault at its first return to a user process (POP ES of an
+        /// LDT selector) and panics.</para>
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void LldtImpl(ref CpuState8086 cpu, in DecodedModRm m)
@@ -252,7 +252,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
 
             // Each fault below is on the LLDT: the saved EIP names it (i486 PRM 1992, section
-            // 9.1). Until 2026-11-10 they saved the next instruction's address (LldtFaultTests).
+            // 9.1; LldtFaultTests).
             ushort errSel = (ushort)(selector & 0xFFFC);
             uint slot = (uint)(selector & 0xFFF8);
             if ((selector & 0x4) != 0 || slot + 7u > cpu.GdtrLimit)
@@ -296,9 +296,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // must be in the GDT: "TSS descriptors only may reside in the GDT" (line 8952), and
             // the operand "must index to a TSS descriptor in the GDT" (line 8974). A null
             // selector names no TSS, so it is #GP with error code 0. Each fault is on the LTR
-            // (the saved EIP names it) and TR is left as it was. Until 2026-11-10 LTR never set
-            // the busy bit, returned with no fault for a null selector, and loaded any present
-            // descriptor, or only the selector when the descriptor could not be read (LtrTests).
+            // (the saved EIP names it) and TR is left as it was (LtrTests).
             ushort errSel = (ushort)(selector & 0xFFFC);
             uint slot = (uint)(selector & 0xFFF8);
             if (errSel == 0 || (selector & 0x4) != 0 || slot + 7u > cpu.GdtrLimit)
@@ -464,8 +462,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 default:
                     // /5 is empty in the opcode map (i486 PRM 1992, 486prm.txt lines
                     // 34712-34723) and not on Table 9-3's list of reserved opcodes that do not
-                    // raise interrupt 6 (lines 10619-10668), so it is an invalid opcode. Until
-                    // 2026-11-10 it was logged and skipped (ReservedGroupEncodingTests).
+                    // raise interrupt 6 (lines 10619-10668), so it is an invalid opcode
+                    // (ReservedGroupEncodingTests).
                     RaiseInvalidOpcode(ref cpu);
                     break;
             }
@@ -485,9 +483,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// bits 20-23 carry the G, B (D), 0 and AVL bits of descriptor byte 6. Software reads the
         /// B bit there to learn whether a stack segment is 32-bit: the QNX 4 kernel tests bit 22
         /// of <c>LAR EDX, EDX</c> on its caller's SS and, when it is clear, cuts ESP down to SP.
-        /// The emulator used to return only the 16-bit form, so on a 32-bit stack with ESP =
-        /// 0F7C0F44 the kernel cut ESP to 0F44 and its next push faulted on an unmapped page
-        /// ("Proc fault 1 ... fault e+2 cs:eip=e1:1a83b ss:esp=d:f40", 2026-11-04).
+        /// With only the 16-bit form returned, on a 32-bit stack with ESP =
+        /// 0F7C0F44 the kernel cuts ESP to 0F44 and its next push faults on an unmapped page
+        /// ("Proc fault 1 ... fault e+2 cs:eip=e1:1a83b ss:esp=d:f40").
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
@@ -497,9 +495,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpLar_0F02(ref CpuState8086 cpu)
         {
             // "Interrupt 6; the LAR instruction is unrecognized in Real Address Mode", and the
-            // same in virtual-8086 mode (i486 PRM 1992, 486prm.txt line 30174). Until 2026-11-10
-            // real mode cleared ZF and went on, and virtual-8086 mode ran LAR
-            // (SystemInstructionsOutsideProtectedModeTests).
+            // same in virtual-8086 mode (i486 PRM 1992, 486prm.txt line 30174;
+            // SystemInstructionsOutsideProtectedModeTests).
             if (!cpu.Pmode || cpu.Vm)
             {
                 RaiseInvalidOpcode(ref cpu);
@@ -564,9 +561,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpLsl_0F03(ref CpuState8086 cpu)
         {
             // "Interrupt 6; the LSL instruction is not recognized in Real Address Mode", and the
-            // same in virtual-8086 mode (i486 PRM 1992, 486prm.txt line 30914). Until 2026-11-10
-            // real mode cleared ZF and went on, and virtual-8086 mode ran LSL
-            // (SystemInstructionsOutsideProtectedModeTests).
+            // same in virtual-8086 mode (i486 PRM 1992, 486prm.txt line 30914;
+            // SystemInstructionsOutsideProtectedModeTests).
             if (!cpu.Pmode || cpu.Vm)
             {
                 RaiseInvalidOpcode(ref cpu);
@@ -662,9 +658,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Same exceptions as in Real Address Mode". The recorded 80286 and 80386 test data
             // (SingleStep) has no opcode 63 file for that reason. Windows 3.x in 386 enhanced
             // mode relies on it: it finds a 63h byte in the BIOS ROM and jumps virtual-8086
-            // code there to get back to its own code through the invalid-opcode fault. Until
-            // 2026-11-09 ARPL ran in both modes, the jump ran on past the 63h byte, and
-            // Windows went back to DOS (tests V86ArplTests).
+            // code there to get back to its own code through the invalid-opcode fault. If
+            // ARPL ran there, the jump would run on past the 63h byte and
+            // Windows would go back to DOS (tests V86ArplTests).
             if (!cpu.Pmode || cpu.Vm)
             {
                 RaiseInvalidOpcode(ref cpu);
@@ -703,8 +699,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // not supported on Intel386 processors", and "An invalid-opcode exception is generated
             // when used with a register operand" (i486 PRM 1992, INVLPG, 486prm.txt lines
             // 29271-29300; the page lists the register case for protected and virtual-8086 mode,
-            // and Intel SDM vol. 2, INVLPG, gives it for real mode too). Until 2026-11-10 the 286
-            // and 386 ran it and the register form was logged and skipped.
+            // and Intel SDM vol. 2, INVLPG, gives it for real mode too).
             if (cpu.Level < (byte)CpuLevel.Intel80486 || m.IsRegister)
             {
                 RaiseInvalidOpcode(ref cpu);
@@ -784,10 +779,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // on the 80286, which has no other form and 24 address lines,
             // and every LGDT without the 66h prefix in 16-bit code on the
             // 80386 and later. Only a 32-bit operand loads all 32 bits.
-            // Before 2026-11-02 the 80386 kept the 6th byte with a 16-bit
-            // operand: the SCO Xenix 386 2.3.4 boot loader has 0x92 there,
-            // got a GDT base of 0x9209BE1A instead of 0x0009BE1A, and its
-            // first far jump in protected mode triple-faulted the machine.
+            // Software relies on the 6th byte being dropped with a 16-bit
+            // operand: the SCO Xenix 386 2.3.4 boot loader has 0x92 there.
+            // With that byte kept, the GDT base is 0x9209BE1A instead of
+            // 0x0009BE1A and its first far jump in protected mode
+            // triple-faults the machine.
             if (cpu.Level < (byte)CpuLevel.Intel80386 || cpu.OperandSize != 4) baseAddr &= 0x00FFFFFFu;
             cpu.GdtrLimit = limit;
             cpu.GdtrBase = baseAddr;
@@ -817,8 +813,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // found for what silicon puts there. Other projects report that the whole of CR0 is stored,
             // on later processors and on a 486DX, and that is done here.
             // NOT VERIFIED on a 486 here: those are reports, not a measurement we made.
-            // Until 2026-11-10 only the low 16 bits were written
-            // and the upper half of the register was left as it was (test386.asm test 22h
+            // The upper half of the register is written too (test386.asm test 22h
             // compares SMSW EAX with MOV EBX,CR0). A memory destination stays a word.
             if (m.IsRegister && cpu.OperandSize == 4)
             {
@@ -838,8 +833,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // requires MOV CR0, r32." A write of 0 to PE is silently
             // ignored; the other three bits are still updated.
             // Privileged: "#GP(0) if the current privilege level is not 0", in protected and
-            // virtual-8086 mode (i486 PRM 1992, LMSW, 486prm.txt lines 30588 and 30601). Until
-            // 2026-11-09 it wrote CR0 at any privilege (V86TrapRestartTests).
+            // virtual-8086 mode (i486 PRM 1992, LMSW, 486prm.txt lines 30588 and 30601;
+            // V86TrapRestartTests).
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;
@@ -871,8 +866,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// processor read the page tables again, which is right whatever the real chip keeps.
         /// </para>
         /// <para>
-        /// Until this routine was written a program that switched paging off, changed its page tables and
-        /// switched paging on again without loading CR3 went on with the old translations.
+        /// Without this routine a program that switches paging off, changes its page tables and
+        /// switches paging on again without loading CR3 would go on with the old translations.
         /// </para>
         /// </remarks>
         /// <param name="cpu">
@@ -921,7 +916,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             // A register operand is an invalid opcode: "Interrupt 6 if the destination operand
             // is a register" (i486 PRM 1992, SGDT/SIDT, 486prm.txt lines 33275 and 33283).
-            // Until 2026-11-10 the instruction did nothing.
             if (m.IsRegister)
             {
                 RaiseInvalidOpcode(ref cpu);
@@ -943,12 +937,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // says so where it explains why storing it at privilege 3 can raise an
             // alignment-check fault: at an address that is 2 MOD 4 "the processor [stores] an
             // aligned word, followed by an aligned doubleword" (486prm.txt lines 6936-6944 and
-            // 11108-11112). So at a multiple of 4 the doubleword is unaligned and faults. Until
-            // 2026-11-10 three words were stored, which never fault.
+            // 11108-11112). So at a multiple of 4 the doubleword is unaligned and faults;
+            // three words would never fault.
             if (m.Is32Bit)
             {
                 // 32-bit addressing: the operand is at the full 32-bit offset. Cutting it to
-                // 16 bits wrote the 6 bytes 64 KB-multiples away from where the program asked.
+                // 16 bits would write the 6 bytes 64 KB-multiples away from where the program asks.
                 uint ea = m.EffectiveAddress32;
                 MemoryAccess.GuardEa32(ref cpu, ea, 6);
                 MemoryAccess.WriteWord32(ref cpu, ea, limit);
@@ -963,8 +957,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // LGDT and LIDT with a register operand: "#UD if the source operand is a register"
         // (i486 PRM 1992, LGDT/LIDT, protected mode; "Interrupt 6 if the source operand is a
         // register" in real mode, 486prm.txt lines 30368-30375). Checked before the privilege
-        // check, as an encoding fault. Until 2026-11-10 the register form loaded a zero base
-        // and limit into the table register.
+        // check, as an encoding fault.
         private static bool RaiseIfDescriptorTableOperandIsARegister(ref CpuState8086 cpu, in DecodedModRm m)
         {
             if (!m.IsRegister)
@@ -986,10 +979,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
             if (m.Is32Bit)
             {
                 // 32-bit addressing: the operand is at the full 32-bit offset. Measured
-                // 2026-11-06 on Slackware 3.3 (Linux 2.0.30): head.S runs "lgdt 0x106862" with
-                // paging just turned on; the offset cut to 0x6862 loaded a GDTR of
+                // on Slackware 3.3 (Linux 2.0.30): head.S runs "lgdt 0x106862" with
+                // paging just turned on; the offset cut to 0x6862 loads a GDTR of
                 // E9B5A13C/D4C6 from low memory instead of C0106870/203F, and the far jump
-                // that follows shut the CPU down (triple fault).
+                // that follows shuts the CPU down (triple fault).
                 uint ea = m.EffectiveAddress32;
                 MemoryAccess.GuardEa32(ref cpu, ea, 6);
                 limit = MemoryAccess.ReadWord32(ref cpu, ea);

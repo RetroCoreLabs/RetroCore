@@ -340,9 +340,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // The release goes in the stack's own width: ESP on a 32-bit stack (SS B bit set),
             // SP on a 16-bit one (i486 PRM 1992, RET: "IF StackAddressSize = 16 THEN SP <- SP +
-            // imm16 ELSE ESP <- ESP + imm16"). Until 2026-11-19 SP alone was added, so a RET 8 at
-            // ESP 801BFFF8 under Windows 95 left 801B0004 instead of 801C0004 and the next push
-            // faulted.
+            // imm16 ELSE ESP <- ESP + imm16"). With SP alone added, a RET 8 at
+            // ESP 801BFFF8 under Windows 95 would leave 801B0004 instead of 801C0004 and the
+            // next push would fault.
             AddToStackPointer(ref cpu, adj);
         }
 
@@ -405,9 +405,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             loadSelector = seg;
             // Virtual-8086 mode: the segment value is not a selector; CS loads the
-            // real-mode way (80386 PRM section 15.1.2). Until 2026-11-09 only CR0.PE was
-            // tested here, so a far JMP or CALL in DOS under Windows 3.11 enhanced mode
-            // looked the segment up as a descriptor and faulted (tests V86FarTransferTests).
+            // real-mode way (80386 PRM section 15.1.2). CR0.PE alone is not the test:
+            // a far JMP or CALL in DOS under Windows 3.11 enhanced mode must not have
+            // its segment looked up as a descriptor (tests V86FarTransferTests).
             if (!cpu.Pmode || cpu.Vm)
             {
                 return true;   // real mode — base = seg<<4, no descriptor rules
@@ -600,8 +600,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // the copied parameters, then the return CS:IP. "Increment eSP by 8 plus the
                 // immediate offset if it exists; Load SS:eSP from stack" (i486 Programmer's
                 // Reference Manual, RET, 486prm.txt lines 32710-32714; 4 plus the offset for a
-                // 16-bit return): the immediate skips the parameters first. Until 2026-11-10
-                // SS:ESP was read from the parameters.
+                // 16-bit return): the immediate skips the parameters first.
                 AddToStackPointer(ref cpu, adj);
                 uint retSp = op32 ? PopDword(ref cpu) : PopWord(ref cpu);
                 ushort retSs = op32 ? (ushort)PopDword(ref cpu) : PopWord(ref cpu);
@@ -632,7 +631,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             MemoryAccess.DropFetchBlock(ref cpu);
             Translation.SegmentLoader.Load(ref cpu, 1, newCs);
             // "IF instruction has immediate operand THEN eSP <- eSP + imm16" (RET): ESP on a
-            // 32-bit stack, SP on a 16-bit one. Until 2026-11-10 only SP moved.
+            // 32-bit stack, SP on a 16-bit one.
             AddToStackPointer(ref cpu, adj);
         }
 
@@ -658,8 +657,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         ///  - the return offset must be within the code segment limit, else #GP(0).
         /// <para>Presence comes before the limit. Windows in standard mode discards code
         /// segments and marks them not present; the #NP that a return into one raises is how
-        /// it loads the segment again. Until 2026-11-10 only the limit was checked, a #GP(0)
-        /// came in place of that #NP, and Windows 95 Setup stopped with "SUWIN caused a General
+        /// it loads the segment again. With the limit checked first, a #GP(0)
+        /// comes in place of that #NP, and Windows 95 Setup stops with "SUWIN caused a General
         /// Protection Fault in module SETUPX.DLL at 0002:2126", a RETF 8.</para>
         /// <para>Each fault is thrown, and <see cref="Cpu8086.ExecuteOne"/> puts EIP, ESP and
         /// the registers back to the start of the instruction (a fault restores the state,
@@ -789,8 +788,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Not in virtual-8086 mode: "IF VM = 1 THEN #GP(0) ELSE IF NT = 1 THEN GOTO
             // TASK-RETURN" (i486 PRM 1992, IRET, Operation, 486prm.txt lines 29340-29352). In
             // virtual-8086 mode IRET is the IOPL-checked 8086 IRET below whatever NT says.
-            // Until 2026-11-10 NT was checked first, so a virtual-8086 IRET at IOPL 3 with NT
-            // set made a task switch (V86TrapRestartTests).
+            // So VM is looked at before NT: a virtual-8086 IRET at IOPL 3 with NT
+            // set makes no task switch (V86TrapRestartTests).
             if (cpu.Pmode && !cpu.Vm && cpu.Nt)
             {
                 Translation.TaskSwitch.TaskReturn(ref cpu);
@@ -814,8 +813,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // (* Instruction = IRETD *)" (i486 Programmer's Reference Manual, IRET,
             // 486prm.txt lines 29334 and 29343). OperandSize is already the code
             // segment's default (its D bit) flipped by a 66 prefix (Cpu8086.ExecuteOne).
-            // Until 2026-11-10 the D bit was tested here as well, so 66 CF in a 32-bit
-            // segment popped a 32-bit frame (IretOperandSizeTests).
+            // The D bit is not tested here again: 66 CF in a 32-bit
+            // segment pops a 16-bit frame (IretOperandSizeTests).
             bool iret32 = cpu.OperandSize == 4;
 
             uint newEip;
@@ -1137,7 +1136,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // would exceed the stack limit at any point during instruction execution"). Done first,
             // so a fault leaves ESP and EBP as they were and the restart runs ENTER again from the
             // start. The pushes are the frame pointer, then level - 1 copies and the new frame
-            // pointer when the level is not 0. Until 2026-11-10 ENTER made no such check
+            // pointer when the level is not 0
             // (test386.asm test 1Ah, ENTER 1,0 at ESP = 1004 into a supervisor-only page).
             if (cpu.Pmode)
             {
@@ -1163,9 +1162,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             //   IF StackAddrSize = 16 THEN SP := SP - imm16 ELSE ESP := ESP - ZeroExtend(imm16) FI;
             // The display reads [BP] / [EBP] are stack reads, so on a 32-bit stack they use
             // a 32-bit offset (a 16-bit BP is zero-extended into it).
-            // Measured 2026-11-03 on QNX 4.0: the old code below kept only SP, so with
-            // ESP = 0F7C0F48 it left EBP = 00000F58, the next [EBP-4] read hit an
-            // unmapped page, and QNX stopped with "Proc fault 1 ... fault e+6".
+            // Measured on QNX 4.0: with only SP kept and
+            // ESP = 0F7C0F48, EBP is left as 00000F58, the next [EBP-4] read hits an
+            // unmapped page, and QNX stops with "Proc fault 1 ... fault e+6".
             if (StackBig(in cpu))
             {
                 if (cpu.OperandSize == 4)
@@ -1219,7 +1218,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // but the frame pointer is the WHOLE ESP: "frame-ptr <- eSP ... IF OperandSize
             // = 16 THEN BP <- frame-ptr ELSE EBP <- frame-ptr" (i486 PRM 1992, ENTER,
             // 486prm.txt lines 25662-25685). So the upper half of ESP reaches EBP and the
-            // pushed frame pointer. Until 2026-11-10 SP alone was zero-extended into EBP
+            // pushed frame pointer
             // (test386.asm test 1Ah: ESP = 00010000 must leave EBP = 0001FFFC).
             if (cpu.OperandSize == 4)
             {

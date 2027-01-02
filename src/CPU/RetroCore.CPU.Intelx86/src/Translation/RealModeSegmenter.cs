@@ -17,9 +17,8 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// addressing computation — linear address = (seg shifted left 4) plus off,
     /// truncated to 20 bits — is the architecture's "MMU". Treating it as a
     /// plug-in translator (rather than computing inline in
-    /// <see cref="MemoryAccess"/>) puts the package in a clean shape for a
-    /// future 80286-protected-mode follow-up that swaps in a
-    /// <c>ProtectedModeSegmenter</c> consulting LDT / GDT descriptors —
+    /// <see cref="MemoryAccess"/>) lets protected mode swap in a
+    /// <c>ProtectedModeSegmenter</c>
     /// without touching the CPU's memory-access path.
     /// </summary>
     /// <remarks>

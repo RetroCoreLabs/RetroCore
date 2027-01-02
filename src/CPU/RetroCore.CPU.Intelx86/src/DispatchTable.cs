@@ -447,8 +447,8 @@ namespace RetroCore.CPU.Intelx86
                 Secondary[0x09] = Instructions.Instructions.OpWbinvd_0F09;
             }
 
-            // Cycle costs from the handlers' labels, read once here (Ronny's decision of
-            // 2026-11-09: the counts live next to each instruction's code; the loop reads one
+            // Cycle costs from the handlers' labels, read once here (the owner's decision:
+            // the counts live next to each instruction's code; the loop reads one
             // flat array per instruction). Every handler without a label is logged.
             OverrideCost = CycleTiming.CycleTables.OverrideCostFor(level);
             MissingCycleLabels = CycleTiming.CycleLabels.Build(this, level);
@@ -730,7 +730,7 @@ namespace RetroCore.CPU.Intelx86
             }
 
             // ── 8088 / 8086 aliases at 0x60..0x6F ────────────────────
-            // RCA 2026-05-17: 8088 silicon aliases 0x60-0x6F to 0x70-0x7F
+            // 8088 silicon aliases 0x60-0x6F to 0x70-0x7F
             // (the 8086 Family User's Manual lists 0x60-0x6F as "reserved"
             // but the actual 8088 silicon decodes them identically to the
             // Jcc family — SingleStepTests/8088 enforces this). The handler
@@ -771,7 +771,7 @@ namespace RetroCore.CPU.Intelx86
             }
 
             // ── 8088 / 8086 aliases at 0xC0..0xC1 / 0xC8..0xC9 ──────
-            // RCA 2026-05-17: 8088 aliases 0xC0->0xC2 (RETN imm16) and
+            // The 8088 aliases 0xC0->0xC2 (RETN imm16) and
             // 0xC1->0xC3 (RETN), 0xC8->0xCA (RETF imm16) and 0xC9->0xCB
             // (RETF). The 80186 reused these for ENTER/LEAVE + shift-by-
             // imm8 but on 8088 they are pure RET aliases. SingleStepTests/
@@ -886,7 +886,7 @@ namespace RetroCore.CPU.Intelx86
                 Primary[op] = Instructions.Instructions.OpEsc_D8;
             }
 
-            // RCA 2026-05-17: 0xD6 SALC (undocumented) — see InstructionsMisc.cs.
+            // 0xD6 SALC (undocumented) — see InstructionsMisc.cs.
             Primary[0xD6] = Instructions.Instructions.OpSalc_D6;
         }
 

@@ -358,10 +358,10 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Logical8(ref CpuState8086 s, byte r)
         {
-            // RCA 2026-05-17: AF must be CLEARED after AND/OR/XOR/TEST.
+            // AF must be CLEARED after AND/OR/XOR/TEST.
             // SingleStepTests/8088 (real-silicon trace) encodes AF=0 across
-            // the entire logical-op family; the original "AF is undefined"
-            // pre-comment was wrong for 8088 hardware.
+            // the entire logical-op family; "AF is undefined" in the manual
+            // does not describe what 8088 hardware does.
             s.CF = false;
             s.OF = false;
             s.AF = false;
@@ -372,7 +372,7 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Logical16(ref CpuState8086 s, ushort r)
         {
-            // RCA 2026-05-17: see Logical8 — AF cleared by 8088 silicon.
+            // See Logical8 — AF cleared by 8088 silicon.
             s.CF = false;
             s.OF = false;
             s.AF = false;
@@ -559,8 +559,7 @@ namespace RetroCore.CPU.Intelx86
         {
             // Low 16 bits of the full EFLAGS image. PackEFlags applies the
             // CPU-level reserved-bit baseline AND the 80286+ IOPL/NT fields, so
-            // for an 8086/80186 (Iopl=0, Nt=false) this is byte-identical to the
-            // historical PackFlags body — no SingleStepTests regression.
+            // for an 8086/80186 (Iopl=0, Nt=false) those fields add nothing to the 16-bit word.
             return (ushort)PackEFlags(ref s);
         }
 

@@ -257,13 +257,12 @@ namespace RetroCore.CPU.Intelx86.Decode
         // ADDRESS size picks how the effective address itself is formed: a
         // 16-bit EA wraps at 64 KB, a 32-bit EA is the full 32-bit offset.
         //
-        // Before 2026-11-04 the indirect far CALL / JMP (FF /3, FF /5) always
-        // read m16:16 and the far-pointer loads (LDS / LES / LSS / LFS / LGS)
-        // read through the 16-bit EA even in 32-bit code. In 32-bit code the
-        // first took the low word of the offset dword as the selector: QNX 4
-        // calls `CALL FAR [SS:EDX+4]` on 00 50 00 00 F0 00 (offset 00005000,
-        // selector 00F0) and got selector 0000 → #GP(0), its kernel's
-        // "kernel fault ldt 0 fault d+0".
+        // Both sizes count for the indirect far CALL / JMP (FF /3, FF /5) and
+        // for the far-pointer loads (LDS / LES / LSS / LFS / LGS). An example
+        // from 32-bit code: QNX 4 calls `CALL FAR [SS:EDX+4]` on
+        // 00 50 00 00 F0 00 (offset 00005000, selector 00F0). Read as m16:16
+        // the selector would be the upper word of the offset dword,
+        // 0000 → #GP(0), its kernel's "kernel fault ldt 0 fault d+0".
 
         /// <summary>
         /// Read the far pointer selected by a decoded ModR/M: <c>m16:16</c> under a 16-bit operand

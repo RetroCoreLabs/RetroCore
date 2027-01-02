@@ -81,10 +81,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// byte is the real-mode one, and the shadow was written for this same CS value),
         /// the CPL is 0. A protected-mode CS load always installs a code descriptor (type
         /// bit 3 set), which can never be 0x93, so this cannot hide a real ring-3 CS.</para>
-        /// <para>Measured 2026-11-02: IBM PC Xenix 2.00 does LMSW, then LLDT 0 with CS still
-        /// 0DCF (low bits 3), then the far jump. With the CPL read from CS &amp; 3 the LLDT took
-        /// #GP; the kernel's trap handler never returned, and the next ordinary fault was
-        /// promoted to a double fault ("TRAP 0008 in SYSTEM", panic).</para>
+        /// <para>Measured: IBM PC Xenix 2.00 does LMSW, then LLDT 0 with CS still
+        /// 0DCF (low bits 3), then the far jump. With the CPL read from the low two bits of CS
+        /// the LLDT takes #GP; the kernel's trap handler never returns, and the next ordinary
+        /// fault becomes a double fault ("TRAP 0008 in SYSTEM", panic).</para>
         /// </remarks>
         /// <param name="cpu">CPU state.</param>
         /// <returns>The current privilege level, 0-3.</returns>
@@ -234,11 +234,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     (newClass == CpuState8086.FaultClassContributory || newClass == CpuState8086.FaultClassPageFault));
 
             // No other escalation. A "handler-nesting" rule (a
-            // fault raised while FaultDepth was 1 became #DF, at 2 a shutdown)
-            // was removed 2026-11-02: it is not in the Intel manuals, and
-            // because FaultDepth only falls on IRET it stayed up after every
-            // handler an OS left another way, so SCO Xenix 386 and QNX 4 had
-            // ordinary demand page faults turned into #DF and then shutdown.
+            // fault raised while FaultDepth is 1 becomes #DF, at 2 a shutdown)
+            // is not in the Intel manuals, and it would be wrong:
+            // because FaultDepth only falls on IRET it stays up after every
+            // handler an OS leaves another way, so SCO Xenix 386 and QNX 4 would
+            // have ordinary demand page faults turned into #DF and then shutdown.
             // A fault inside a running handler is delivered as itself.
 
             if (escalateToDoubleFault)
@@ -267,7 +267,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // limit, #PF on a not-present stack page). The pushes already
                 // done are NOT unwound: the escalated #DF (or the shutdown)
                 // is what silicon reports, and neither resumes the frame.
-                // (2026-11-08) The bytes stay written, but when the delivery had
+                // The bytes stay written, but when the delivery had
                 // switched to a more privileged stack, SS and ESP were already put
                 // back to the interrupted code's by RaiseProtectedInterruptInternal
                 // before the fault reached this catch.
@@ -283,10 +283,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// point EIP back at the start of the instruction (its prefixes included), then
         /// deliver the fault. Intel 80386 Programmer's Reference Manual §9.1: for a fault,
         /// the saved CS:EIP names the instruction that faulted, so the handler can fix the
-        /// cause and restart it. The far CALL / JMP target checks used to raise their
-        /// #GP / #NP / #TS with EIP already past the instruction, so a handler saw (and an
-        /// OS kernel printed) the address of the NEXT instruction - QNX 4 reported 00F0:0B3A
-        /// for the far CALL at 00F0:0B36 (traced 2026-11-04).
+        /// cause and restart it. The far CALL / JMP target checks raise their
+        /// #GP / #NP / #TS through here: with EIP already past the instruction a handler
+        /// would see (and an OS kernel would print) the address of the NEXT instruction -
+        /// QNX 4 then reports 00F0:0B3A for the far CALL at 00F0:0B36 (traced).
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="vector">The fault vector.</param>
@@ -579,7 +579,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
         //    processor sets the EXT bit if an event external to the program caused the exception" (section 9.8,
         //    page 9-12), and Intel's manual of 1997 (243192-001, page 5-34) names "an external event (NMI or
         //    INTR)".
-        // Until this was written the bit was clear for every processor exception, also these three on the 80286.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsExternalEventOn80286(ref CpuState8086 cpu, byte vector)
         {
@@ -761,7 +760,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // protection exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987,
             // 210498-005, Appendix D, item 4, page D-1), and the INT page has the exception: "Descriptor AR byte
             // must indicate interrupt gate, trap gate, or task gate else #GP(vector number X 8+2+EXT)" (page
-            // B-49). Until this was written an 80286 went through a 32-bit gate.
+            // B-49).
             bool gateTypeNotKnown = (gateType & 0x8) != 0 && cpu.Level < (byte)CpuLevel.Intel80386;
             if ((gateType != 0x5 && !isInterruptGate && !isTrapGate) || gateTypeNotKnown)
             {
@@ -778,17 +777,15 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // INT n when IOPL < 3.
             // The error code is 0: "#GP(0) fault if IOPL is less than 3, for the INT n
             // instruction only" (i486 PRM 1992, INT, virtual-8086 mode exceptions, 486prm.txt
-            // line 29212). It is a fault on the INT, so EIP goes back to it. Until 2026-11-09
-            // this pushed the gate error code (vector * 8 + 2) and the next instruction's
-            // address (V86TrapRestartTests).
-            // INT 3 and INTO are not checked against IOPL (486prm.txt lines 29219-29221); until
-            // 2026-11-10 all three were.
+            // line 29212). It is a fault on the INT, so EIP goes back to it
+            // (V86TrapRestartTests).
+            // INT 3 and INTO are not checked against IOPL (486prm.txt lines 29219-29221).
             // It comes after the gate limit and type checks and before the present
             // check and the task-gate switch. The i486 PRM gives no order. The INT operation in the
             // SDM Vol 2A (page 3-473) puts this check FIRST, before the IDT is looked at, so with an
             // unusable gate the two differ: #GP(0) there, the gate error code here.
             // The rule names no gate type, so a task gate is
-            // trapped too. Until 2026-11-10 a task gate switched tasks before this check.
+            // trapped too, before it switches tasks.
             if (isIntN && cpu.Vm && cpu.Iopl < 3)
             {
                 RewindForGateFault(ref cpu, isSoftwareInt);
@@ -805,7 +802,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // applied to accessing a task gate during an interrupt" (section 9.5, page 9-7). An interrupt from
             // outside and an exception are not checked: "Exceptions, interrupts, and IRET instructions are
             // permitted to switch tasks regardless of the DPL of the destination task gate" (section 7.5,
-            // page 7-9). Until this check was written INT n at level 3 went through a level 0 task gate. The
+            // page 7-9). The
             // interrupt and trap gates have the same check further down.
             if (isSoftwareInt && gateType == 0x5 && ((access >> 5) & 0x3) < CurrentCpl(ref cpu))
             {
@@ -851,9 +848,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             bool gate32 = (gateType & 0x8) != 0;     // bit 3 of type distinguishes 32 vs 16-bit gate
             // A 16-bit (80286) gate holds a 16-bit offset: "CS:IP <- selector:offset from gate"
             // (i486 PRM 1992, INT n, 486prm.txt lines 29147-29151); bytes 6 and 7 are not part of
-            // it. Until 2026-11-10 they were read as offset bits 16-31, so a 286 gate whose upper
-            // bytes held anything sent the CPU to that offset plus a garbage high half
-            // (test386.asm test 20h, INT 27h, went to FFFF4EF1).
+            // it. Read as offset bits 16-31, a 286 gate whose upper
+            // bytes hold anything would send the CPU to that offset plus a garbage high half
+            // (test386.asm test 20h, INT 27h, would go to FFFF4EF1).
             uint targetOffset = gate32
                 ? (uint)(offLo0 | (offLo1 << 8) | (offHi0 << 16) | (offHi1 << 24))
                 : (uint)(offLo0 | (offLo1 << 8));
@@ -866,7 +863,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // The gate privilege check applies in virtual-8086 mode too, where CPL is 3:
             // "IF software interrupt (* i.e. caused by INT n, INT 3, or INTO *) THEN IF gate
             // descriptor DPL < CPL THEN #GP(vector number * 8 + 2 + EXT)" (486prm.txt lines
-            // 28993-28996). Until 2026-11-10 it was skipped there, so a privilege 0 gate was
+            // 28993-28996). Without it a privilege 0 gate could be
             // entered from virtual-8086 mode at IOPL 3, and by INT 3 and INTO at any IOPL.
             if (isSoftwareInt && gateDpl < cpl)
             {
@@ -874,7 +871,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     $"[8086] Software INT {vector:X2}: gate DPL {gateDpl} < CPL {cpl} — #GP",
                     RetroCore.Common.Logger.LogLevel.CPU);
                 // A fault on the INT, like the other unusable-gate cases here: EIP goes back
-                // to it. Until 2026-11-09 it was left past the INT; Windows 3.11 emulates
+                // to it. Windows 3.11 needs that: it emulates
                 // ring 3 int 41h in its #GP handler (CplTransitionTests).
                 RewindForGateFault(ref cpu, isSoftwareInt);
                 RaiseFault(ref cpu, VectorGeneralProtection,
@@ -903,7 +900,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // conforming OR code segment DPL = CPL THEN GOTO INTERRUPT-TO-SAME-PRIVILEGE-LEVEL;
             // ELSE #GP(CS selector + EXT)". These come before the manual's branch to
             // INTERRUPT-FROM-V86-MODE, so they hold for an interrupt taken in virtual-8086 mode
-            // too. Until 2026-11-10 none was made: an unusable target was loaded as it was.
+            // too.
             ushort ext = (ushort)(isExternal ? 1 : 0);
             ushort targetError = (ushort)((targetSelector & 0xFFFC) | ext);
             if ((targetSelector & 0xFFFC) == 0)
@@ -959,8 +956,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // conforming OR code segment DPL = CPL THEN GOTO INTERRUPT-TO-SAME-PRIVILEGE-LEVEL"),
             // with CS RPL set to CPL; a non-conforming one at its DPL, which is CPL or lower.
             // A DPL below CPL is INTERRUPT-TO-INNER-PRIVILEGE: the stack switches to the TSS
-            // stack for that level. Until 2026-11-10 a conforming segment with DPL above CPL
-            // was entered as non-conforming.
+            // stack for that level.
             bool targetIsConforming = targetDesc.IsConforming;
             byte targetCpl = targetIsConforming ? cpl : targetDesc.Dpl;
             bool privTransition = targetCpl < cpl;
@@ -1106,9 +1102,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // inner-privilege and the same-privilege paths of INT n (i486 PRM 1992, 486prm.txt
             // lines 29088-29089 and 29153). The new CPL is targetCpl: the target's DPL for a
             // non-conforming segment, the old CPL for a conforming one. The gate's own selector
-            // RPL plays no part. Until 2026-11-10 a non-conforming target kept the gate's RPL,
-            // so a ring-3 handler entered through a gate holding selector 00A8 ran with CS 00A8
-            // instead of 00AB (test386.asm test 20h stopped there).
+            // RPL plays no part: a ring-3 handler entered through a gate holding
+            // selector 00A8 runs with CS 00AB, not 00A8
+            // (test386.asm test 20h checks it).
             ushort loadSel = (ushort)((targetSelector & 0xFFFC) | targetCpl);
             cpu.EIP = targetOffset;
             MemoryAccess.DropFetchBlock(ref cpu);
@@ -1175,9 +1171,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // New stack must have room for 10 bytes else #SS(0)" (486prm.txt lines 29029-
             // 29059), and only then "SS <- TSS.SS0" and "ESP <- TSS.ESP0" (lines 29105-29106).
             // TssStack.Read raises #TS(TR selector) when the TSS is too short to hold SS0:ESP0,
-            // which is the case with no TSS loaded (TR limit 0). Until 2026-11-10 this path
-            // read SS0:ESP0 unchecked, and with no TSS it dropped the interrupt and went on in
-            // virtual-8086 mode.
+            // which is the case with no TSS loaded (TR limit 0).
             Translation.TssStack.Read(ref cpu, 0, out ushort ss0, out uint esp0);
             if (!Translation.TssStack.CheckNewStack(ref cpu, ss0, esp0, 0, gate32 ? 20u : 10u,
                     NullTssStackVector(ref cpu), ext, ext, false, out byte stackVector, out ushort stackError))
@@ -1208,8 +1202,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // for 16-bit IDT gates and 32 bits for 32-bit IDT gates" (Intel SDM vol. 2, INT n,
             // INTERRUPT-FROM-VIRTUAL-8086-MODE). The i486 PRM 1992 shows only the 32-bit frame
             // (486prm.txt lines 29095-29120), but its room check already asks 10 bytes, not 20,
-            // for a 16-bit gate (lines 29029-29059). Until 2026-11-10 the frame was always
-            // dwords (test386.asm test 21h, 128 KB ROM: ESP must drop by 18 bytes).
+            // for a 16-bit gate (lines 29029-29059; test386.asm test 21h,
+            // 128 KB ROM: ESP must drop by 18 bytes).
             BeginInnerStackAccess(ref cpu, 0);
             try
             {
@@ -1383,8 +1377,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             // Privileged: "#GP(0); the HLT instruction is a privileged instruction" at CPL
             // above 0 and in virtual-8086 mode (i486 PRM 1992, HLT, 486prm.txt line 28486;
-            // list at 21338-21348). Until 2026-11-09 it halted at any privilege
-            // (V86TrapRestartTests).
+            // list at 21338-21348;
+            // V86TrapRestartTests).
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;

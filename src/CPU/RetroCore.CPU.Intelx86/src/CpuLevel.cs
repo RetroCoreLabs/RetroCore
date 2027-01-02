@@ -82,7 +82,7 @@ namespace RetroCore.CPU.Intelx86
         /// </summary>
         /// <remarks>
         /// No CPUID, no ID flag, no CR4 and no math unit, as the i486 Programmer's Reference
-        /// Manual (1992) describes the processor (owner's decision of 2026-11-10, tests
+        /// Manual (1992) describes the processor (owner's decision, tests
         /// <c>Early486Tests</c>). The later 486 DX with CPUID, CR4 and a math unit is the separate
         /// value <see cref="Intel80486DX"/>.
         /// </remarks>

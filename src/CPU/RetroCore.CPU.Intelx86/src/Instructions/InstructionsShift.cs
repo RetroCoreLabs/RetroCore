@@ -301,9 +301,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     // operand AND flags unchanged. When count!=0 it sets the operand to
                     // 0xFF and flags as if OR r/m, 0xFF (CF=0, OF=0, SF=1, ZF=0,
                     // PF=set, AF=0). Verified against SingleStepTests/8088: the
-                    // count==0 case appears on D2.6 / D3.6 (CL==0) and was
-                    // previously broken — the unconditional write produced 76 of
-                    // 78 failures on those two opcodes.
+                    // count==0 case appears on D2.6 / D3.6 (CL==0) and
+                    // a write done also for a count of 0 fails 76 cases
+                    // of those two opcodes.
                     if (count == 0) return;
                     r = 0xFF;
                     cpu.CF = false;

@@ -27,7 +27,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// CR4 value, while the core has no floating-point unit at all. Decided by the
     /// owner: the 486 boards are early 486 SX processors, and a later 486 DX with CPUID,
     /// CR4 and a floating-point unit is a separate CPU type
-    /// (src/docs/architecture/i486dx-later-cpu-plan.md).</para>
+    /// (<see cref="CpuLevel.Intel80486DX"/>).</para>
     /// <para>OUR READING, not a quote: the 1992 manual names no fault for a MOV to or from a
     /// control register other than CR0, CR2 and CR3. Intel's later manuals give #UD for an
     /// attempt to access a reserved control register, and these tests expect that.</para>
