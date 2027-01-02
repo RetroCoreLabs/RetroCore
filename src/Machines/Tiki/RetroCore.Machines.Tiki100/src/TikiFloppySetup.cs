@@ -34,6 +34,10 @@ namespace RetroCore.Machines.Tiki100
     /// sector and data registers are carried over when another drive is selected.
     /// </remarks>
     // The controller and the drives as one part. The FD1797 is a part of its own in the chip list: no maker, part number or year is stated here.
+    // Ports 10 to 13 (status and command, track, sector, data) and the system register at 1C to 1F: "KONTIKI-100 teknisk
+    // beskrivelse", revision C, table 5 (page 1.9). Its bits MOTON (6), SDEN (4), DRIS1 (1) and DRIS0 (0): table 2 (page 1.5).
+    // The 1797 controller, with the drive select and the motor from the system register: section 3.6 (pages 1.21 and 1.22).
+    // The first line of that section prints the number of the chip as "WD 1779"; the rest of it says 1797.
     [Chip(0,
         Name = "Floppy disk system",
         Description = "The FD1797 controller at ports $10-$13 with its two drives, and the drive select, motor and density lines from the system register at port $1C.")]
