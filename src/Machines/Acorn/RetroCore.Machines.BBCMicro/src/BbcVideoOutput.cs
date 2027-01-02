@@ -55,6 +55,8 @@ namespace RetroCore.Machines.BBCMicro
     /// Not modelled: a field that shows teletext lines below bitmap lines. The teletext lines of it are black.
     /// </remarks>
     // The video path of the board as one part, not one chip: no maker, part number or year is stated.
+    // The chips it names: The Advanced User Guide for the BBC Micro, chapter 18 (the 6845 CRTC) and chapter 19 (the video ULA,
+    // which also tells of the SAA5050 character generator of mode 7).
     [Chip(0,
         Name = "Video output",
         Description = "The picture of the BBC Micro: teletext from the SAA5050 in MODE 7, else the bitmap that the 6845 and the Video ULA make from screen memory.")]

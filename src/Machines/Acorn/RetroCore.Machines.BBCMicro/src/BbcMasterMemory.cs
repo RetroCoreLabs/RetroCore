@@ -36,6 +36,8 @@ namespace RetroCore.Machines.BBCMicro
     /// op codes at C000 to DFFF and one for all others.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // LYNNE of 20 KB, HAZEL of 8 KB at C000 to DFFF and ANDY at 8000 to 8FFF: Advanced Reference Manual for the BBC Master
+    // Series, pages 28 to 30. ROMSEL at FE30 and ACCCON at FE34: Master Series Reference Manual, Part 1, section F.2.
     [Chip(0,
         Name = "Memory $0000-$DFFF (Master 128)",
         Description = "The 64 KB of RAM of the BBC Master 128 with its parts ANDY, HAZEL and LYNNE, and the ROMs they lie over, switched by ROMSEL ($FE30) and ACCCON ($FE34).")]

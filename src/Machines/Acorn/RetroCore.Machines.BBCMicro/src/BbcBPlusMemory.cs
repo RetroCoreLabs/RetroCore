@@ -40,6 +40,9 @@ namespace RetroCore.Machines.BBCMicro
         /// 12 KB of such a page as it covers a ROM; that follows from section 5.4.2, the note does not speak of it.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // 64 KB in eight DRAM chips of 64K by 1 bit (IC55, 56, 60, 61, 64, 65, 66 and 67): 32 KB always seen, 12 KB that can be
+    // paged in and 20 KB for the shadow screen: Acorn BBC Microcomputer Service Manual, October 1985, section 5.1.
+    // Bit 7 of $FE34 (VDUSEL) and bit 7 of $FE30, both kept in the PAL IC36: the same manual, sections 5.4.3 and 5.4.2.
     [Chip(0,
         Name = "Memory $0000-$BFFF (Model B+)",
         Description = "Main RAM, the 20 KB of shadow RAM, the 12 KB of paged RAM and the sideways ROM window of the Model B+, switched by bit 7 of $FE34 and bit 7 of $FE30.")]
