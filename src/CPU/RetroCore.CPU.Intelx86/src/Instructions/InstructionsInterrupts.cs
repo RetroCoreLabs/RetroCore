@@ -144,13 +144,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.InnerStackCplPlusOne = 0;
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static bool IsFaultVector(byte vector) =>
-            vector == VectorInvalidOpcode || vector == VectorDoubleFault ||
-            vector == VectorInvalidTss || vector == VectorSegmentNotPresent ||
-            vector == VectorStackFault || vector == VectorGeneralProtection ||
-            vector == VectorPageFault || vector == VectorAlignmentCheck;
-
         /// <summary>
         /// The Intel SDM Vol 3A §6.15 Table 6-4 class
         /// of an exception vector, as a <c>CpuState8086.FaultClass*</c> value.
@@ -568,7 +561,29 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void RaiseInterrupt(ref CpuState8086 cpu, byte vector, ushort errorCode, bool hasErrorCode)
         {
-            RaiseInterruptInternal(ref cpu, vector, errorCode, hasErrorCode, isSoftwareInt: false, isExternal: false, isIntN: false);
+            RaiseInterruptInternal(ref cpu, vector, errorCode, hasErrorCode, isSoftwareInt: false,
+                isExternal: IsExternalEventOn80286(ref cpu, vector), isIntN: false);
+        }
+
+        // Whether a processor exception counts as an event from outside the program for the EXT bit (bit 0) of
+        // the error code of a fault found while it is delivered. On the 80286 three do: "EXT is 1 if an external
+        // event (i.e., a single step, an external interrupt, an MF exception, or an MP exception) caused the
+        // interrupt; 0 if not (i.e., an INT instruction or other exceptions)" (80286 and 80287 Programmer's
+        // Reference Manual, 1987, 210498-005, INT, page B-50; #MP is vector 9 and #MF vector 16, Table B-2, page
+        // B-8). Section 9.4 (page 9-5) has the same three and gives the reason: "The EXT bit signals that the
+        // interrupt or exception is not related to the instruction at CS:IP."
+        // NOT KNOWN, left clear:
+        //  - vector 7 on the 80286: page 9-5 lists the "numeric processor not-present exception" as external,
+        //    page B-50 does not.
+        //  - the 80386 and later: their manuals have no such list. The 386 DX manual of 1990 says only "The
+        //    processor sets the EXT bit if an event external to the program caused the exception" (section 9.8,
+        //    page 9-12), and Intel's manual of 1997 (243192-001, page 5-34) names "an external event (NMI or
+        //    INTR)".
+        // Until this was written the bit was clear for every processor exception, also these three on the 80286.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsExternalEventOn80286(ref CpuState8086 cpu, byte vector)
+        {
+            return cpu.Level == (byte)CpuLevel.Intel80286 && (vector == 1 || vector == 9 || vector == 16);
         }
 
         /// <summary>
@@ -741,7 +756,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
             byte gateType = (byte)(access & 0x0F);
             bool isInterruptGate = gateType == 0x6 || gateType == 0xE;     // 16/32-bit interrupt gate
             bool isTrapGate      = gateType == 0x7 || gateType == 0xF;     // 16/32-bit trap gate
-            if (gateType != 0x5 && !isInterruptGate && !isTrapGate)
+            // Types E and F, the 32-bit gates, are gates on the 80386 and later only. An 80286 does not know
+            // them: "Numeric values of 8-15 in bits 3-0 of the access byte for control descriptors will cause a
+            // protection exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987,
+            // 210498-005, Appendix D, item 4, page D-1), and the INT page has the exception: "Descriptor AR byte
+            // must indicate interrupt gate, trap gate, or task gate else #GP(vector number X 8+2+EXT)" (page
+            // B-49). Until this was written an 80286 went through a 32-bit gate.
+            bool gateTypeNotKnown = (gateType & 0x8) != 0 && cpu.Level < (byte)CpuLevel.Intel80386;
+            if ((gateType != 0x5 && !isInterruptGate && !isTrapGate) || gateTypeNotKnown)
             {
                 RetroCore.Common.Logger.Log(
                     $"[8086] INT {vector:X2} in protected mode: gate type {gateType:X1} is not an interrupt/trap/task gate — #GP({gateErrorCode:X4})",

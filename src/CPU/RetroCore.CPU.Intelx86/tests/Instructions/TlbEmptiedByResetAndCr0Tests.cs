@@ -51,15 +51,15 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     public class TlbEmptiedByResetAndCr0Tests
     {
         private const uint PageDirBase = 0x0000_1000u;
-        private const uint PageTblBase = 0x0000_2000u;
-        private const uint DataPage = 0x0Au;              // the linear page the tests watch, and run in (below 64 KB: the code segment is a 16-bit one)
-        private const uint CodeOffset = 0x200u;           // where in that page the test program starts
-        private const uint OldFrame = 0x0003_0000u;
-        private const uint NewFrame = 0x0004_0000u;
-        private const uint Offset = 0x123u;
-        private const uint PgAndPe = 0x8000_0001u;
+        internal const uint PageTblBase = 0x0000_2000u;
+        internal const uint DataPage = 0x0Au;              // the linear page the tests watch, and run in (below 64 KB: the code segment is a 16-bit one)
+        internal const uint CodeOffset = 0x200u;           // where in that page the test program starts
+        internal const uint OldFrame = 0x0003_0000u;
+        internal const uint NewFrame = 0x0004_0000u;
+        internal const uint Offset = 0x123u;
+        internal const uint PgAndPe = 0x8000_0001u;
 
-        private static Cpu8086 MakeCpu(CpuLevel level, out TestBus bus)
+        internal static Cpu8086 MakeCpu(CpuLevel level, out TestBus bus)
         {
             bus = new TestBus();
             Cpu8086 cpu = new Cpu8086(bus, level);
@@ -124,7 +124,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         }
 
         // Runs the next MOV CR0, EAX of the test program with EAX = value.
-        private static void MovCr0(Cpu8086 cpu, uint value)
+        internal static void MovCr0(Cpu8086 cpu, uint value)
         {
             ref CpuState8086 s = ref cpu.Registers.State;
             uint at = s.EIP;
@@ -134,7 +134,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(s.CR0 & PgAndPe, Is.EqualTo(value & PgAndPe), "FIXTURE BROKEN, not the code under test: CR0 was not written");
         }
 
-        private static void WriteDword(TestBus bus, uint addr, uint value)
+        internal static void WriteDword(TestBus bus, uint addr, uint value)
         {
             bus.Memory[addr] = (byte)value;
             bus.Memory[addr + 1] = (byte)(value >> 8);
