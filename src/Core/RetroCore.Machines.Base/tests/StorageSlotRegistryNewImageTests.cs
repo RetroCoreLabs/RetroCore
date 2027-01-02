@@ -141,6 +141,190 @@ namespace RetroCore.Machines.Base.Tests
             Assert.That(File.Exists(path), Is.False);
         }
 
+        /// <summary>
+        /// The list a user sees has the formatted kinds first and the unformatted ones after them,
+        /// each group in the order the machine gave, however the machine ordered the whole list.
+        /// </summary>
+        [Test]
+        public void GetImageSizes_PutsTheFormattedKindsFirst()
+        {
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+
+            IReadOnlyList<StorageImageSize> kinds = registry.GetImageSizes("floppy", 0);
+
+            string[] ids = new string[kinds.Count];
+            for (int i = 0; i < kinds.Count; i++) ids[i] = kinds[i].Id;
+            Assert.That(ids, Is.EqualTo(new[] { "720k", "360k", "720k-raw", "container", "360k-raw" }));
+        }
+
+        /// <summary>
+        /// An unformatted floppy is zeros of exactly the declared size, and the drive takes it.
+        /// </summary>
+        [Test]
+        public void UnformattedFloppy_IsZerosOfTheDeclaredSize_AndMounts()
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "new.img");
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k-raw", path, false, out string? problem), Is.True, problem);
+
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.That(bytes.Length, Is.EqualTo(737280));
+            Assert.That(Array.FindIndex(bytes, b => b != 0), Is.EqualTo(-1));
+            Assert.That(registry.MountFile("floppy", 0, path, false), Is.True);
+            Assert.That(registry.IsMounted("floppy", 0), Is.True);
+            registry.Unmount("floppy", 0);
+        }
+
+        /// <summary>
+        /// A formatted kind is written by the maker the host hands in, into a file this class made:
+        /// it has the declared size, holds what the maker wrote, and the drive takes it.
+        /// </summary>
+        [Test]
+        public void FormattedKind_IsWrittenByTheHostsMaker_AndMounts()
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "new.img");
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+            FillMaker maker = new FillMaker();
+
+            Assert.That(registry.CreateImage("floppy", 0, "720K", path, false, maker, out string? problem), Is.True, problem);
+
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.That(bytes.Length, Is.EqualTo(737280));
+            Assert.That(Array.FindIndex(bytes, b => b != 0xE5), Is.EqualTo(-1), "the maker's bytes, not zeros");
+            Assert.That(maker.LastOption, Is.EqualTo("layout-720"));
+            Assert.That(registry.MountFile("floppy", 0, path, false), Is.True);
+            Assert.That(registry.IsMounted("floppy", 0), Is.True);
+            registry.Unmount("floppy", 0);
+        }
+
+        /// <summary>
+        /// A kind of a maker this class does not have is refused when the host hands in no maker, or
+        /// one that does not know the kind. No file is left.
+        /// </summary>
+        [Test]
+        public void FormattedKind_WithoutAMakerThatKnowsIt_IsRefused()
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "new.img");
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k", path, false, out string? none), Is.False);
+            Assert.That(none, Is.EqualTo("this program cannot make '720 KB, formatted' (maker 'layout', 'layout-720')"));
+            Assert.That(registry.CreateImage("floppy", 0, "720k", path, false, new FillMaker { KnowsNothing = true }, out string? unknown), Is.False);
+            Assert.That(unknown, Is.EqualTo(none));
+            Assert.That(registry.CreateImage("floppy", 0, "container", Path.Combine(_root, "Media", "Disks", "c.dsk"), false, new FillMaker { KnowsNothing = true }, out string? other), Is.False);
+            Assert.That(other, Is.EqualTo("this program cannot make 'Container, unformatted' (maker 'container-maker', '')"));
+
+            Assert.That(Directory.Exists(Path.Combine(_root, "Media", "Disks")), Is.False, "nothing was created, not even the folder");
+        }
+
+        /// <summary>
+        /// A maker that gives up, or that writes another size than the kind declares, leaves no file.
+        /// </summary>
+        [Test]
+        public void AMakerThatFailsOrWritesTheWrongSize_LeavesNoFile()
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "new.img");
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k", path, false, new FillMaker { Fails = true }, out string? failed), Is.False);
+            Assert.That(failed, Is.EqualTo("the layout is broken"));
+            Assert.That(File.Exists(path), Is.False);
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k", path, false, new FillMaker { BytesShort = 512 }, out string? wrongSize), Is.False);
+            Assert.That(wrongSize, Is.EqualTo("the maker wrote 736768 bytes for '720 KB, formatted', which is declared as 737280 bytes"));
+            Assert.That(File.Exists(path), Is.False);
+        }
+
+        /// <summary>
+        /// An existing file is never overwritten by a formatted kind either: the maker is not even asked.
+        /// </summary>
+        [Test]
+        public void FormattedKind_NeverOverwritesAnExistingFile()
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "keep.img");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, new byte[1234]);
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+            FillMaker maker = new FillMaker();
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k", path, false, maker, out string? problem), Is.False);
+
+            Assert.That(problem, Does.Contain("never overwritten"));
+            Assert.That(new FileInfo(path).Length, Is.EqualTo(1234));
+            Assert.That(maker.Calls, Is.Zero);
+        }
+
+        /// <summary>
+        /// The folder rule holds for every maker: a floppy is not created in the hard disk folder.
+        /// </summary>
+        [Test]
+        public void FormattedFloppyInTheHardDiskFolder_IsNotCreated()
+        {
+            string path = Path.Combine(_root, "Media", "HardDisks", "new.img");
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+            FillMaker maker = new FillMaker();
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k", path, false, maker, out string? problem), Is.False);
+
+            Assert.That(problem, Does.Contain("holds hard disks"));
+            Assert.That(File.Exists(path), Is.False);
+            Assert.That(maker.Calls, Is.Zero);
+        }
+
+        /// <summary>
+        /// Only a kind of zeros with cylinders, heads and sectors can be a VHD; a floppy and a
+        /// formatted kind are refused with the words a drive without VHD always had.
+        /// </summary>
+        [Test]
+        public void Vhd_IsOnlyForAKindOfZerosWithGeometry()
+        {
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+            string folder = Path.Combine(_root, "Media", "Disks");
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k", Path.Combine(folder, "a.img"), true, new FillMaker(), out string? formatted), Is.False);
+            Assert.That(formatted, Is.EqualTo("this drive takes no VHD file"));
+            Assert.That(registry.CreateImage("floppy", 0, "720k-raw", Path.Combine(folder, "b.img"), true, out string? unformatted), Is.False);
+            Assert.That(unformatted, Is.EqualTo("this drive takes no VHD file"));
+        }
+
+        /// <summary>
+        /// A kind with a fixed ending is refused under another name, whoever makes it.
+        /// </summary>
+        [Test]
+        public void AKindWithAFixedEnding_IsRefusedUnderAnotherEnding()
+        {
+            string path = Path.Combine(_root, "Media", "Disks", "new.dsk");
+            StorageSlotRegistry registry = NewFloppyRegistry(out _);
+            FillMaker maker = new FillMaker();
+
+            Assert.That(registry.CreateImage("floppy", 0, "720k", path, false, maker, out string? problem), Is.False);
+
+            Assert.That(problem, Is.EqualTo("the name of a new disk for this drive must end in .img"));
+            Assert.That(maker.Calls, Is.Zero);
+        }
+
+        // A floppy slot that offers, on purpose not in the order a user sees: an unformatted kind, two
+        // formatted ones, a kind of a maker only the host could have, and one more unformatted kind.
+        private static StorageSlotRegistry NewFloppyRegistry(out List<string> mounted)
+        {
+            List<string> files = new List<string>();
+            mounted = files;
+            StorageSlotRegistry registry = new StorageSlotRegistry();
+            registry.RegisterSlot(
+                new StorageSlotDescriptor("floppy", MachineMediaType.Disks, 2, "the floppy drive", new[] { ".img", ".dsk" }),
+                mountHandler: (unit, image, name, readOnly) => { files.Add(name); return true; });
+            registry.SetImageSizes("floppy", unit => new[]
+            {
+                StorageImageSize.Unformatted("720k-raw", "720 KB, unformatted", 737280, ".img"),
+                StorageImageSize.FromLayout("720k", "720 KB, formatted", 737280, ".img", "layout-720"),
+                new StorageImageSize("container", "Container, unformatted", 194816, ".dsk", false, "container-maker", null),
+                StorageImageSize.FromLayout("360k", "360 KB, formatted", 368640, ".img", "layout-360"),
+                StorageImageSize.Unformatted("360k-raw", "360 KB, unformatted", 368640, ".img"),
+            });
+            return registry;
+        }
+
         private static StorageSlotRegistry NewRegistry()
         {
             StorageSlotRegistry registry = new StorageSlotRegistry();
@@ -157,6 +341,39 @@ namespace RetroCore.Machines.Base.Tests
         private static bool RefuseStream(int unit, Stream image, string name, bool readOnly)
         {
             return false;
+        }
+
+        // A host's maker for the test: fills the file with E5h to the declared size, or fails as told.
+        private sealed class FillMaker : IStorageImageMaker
+        {
+            public bool KnowsNothing;
+            public bool Fails;
+            public int BytesShort;
+            public int Calls;
+            public string? LastOption;
+
+            public bool Knows(in StorageImageSize kind)
+            {
+                return !KnowsNothing && kind.Maker == StorageImageSize.LayoutMaker;
+            }
+
+            public bool Make(in StorageImageSize kind, Stream output, out string? problem)
+            {
+                Calls++;
+                LastOption = kind.MakerOption;
+                if (Fails)
+                {
+                    // Something was already written when the maker gave up.
+                    output.Write(new byte[100], 0, 100);
+                    problem = "the layout is broken";
+                    return false;
+                }
+                byte[] bytes = new byte[kind.Bytes - BytesShort];
+                Array.Fill(bytes, (byte)0xE5);
+                output.Write(bytes, 0, bytes.Length);
+                problem = null;
+                return true;
+            }
         }
     }
 }

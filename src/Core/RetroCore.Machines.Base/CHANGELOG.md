@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - new disks of any kind through the storage slots
+- `StorageSlotRegistry.SetImageSizes` takes kinds of new disk (formatted or not, with their maker), not only hard disk
+  sizes. `GetImageSizes` gives the list with the formatted kinds first.
+- `StorageSlotRegistry.CreateImage` and `MachineBase.CreateImage` have a form that takes the host's maker
+  (`IStorageImageMaker`) for the kinds that are not made of zeros. The checks are the same for every maker: the
+  folder rule, and an existing file is never overwritten. A file the maker fails on, or writes at another size than
+  declared, is taken away again. Zeros and the fixed VHD are made as before, byte for byte.
+
 ### Added - one reader for the image a storage slot is given (2027-01-02)
 - `StreamBytes.ReadWhole` gives everything a stream holds, from its start. The machines had a copy of this each.
 

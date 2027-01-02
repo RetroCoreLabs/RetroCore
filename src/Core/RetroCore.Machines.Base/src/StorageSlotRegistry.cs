@@ -16,10 +16,14 @@ using RetroCore.Machines.Base.Storage;
 namespace RetroCore.Machines.Base
 {
     /// <summary>
-    /// Lists the sizes of new, empty disk image a unit offers; <c>null</c> or empty when it offers none.
+    /// Lists the kinds of new, empty disk image a unit offers, in any order; <c>null</c> or empty when it offers none.
     /// </summary>
-    /// <param name="unit">Unit number (0-based).</param>
-    /// <returns>The sizes, or <c>null</c>.</returns>
+    /// <param name="unit">
+    /// Unit number (0-based).
+    /// </param>
+    /// <returns>
+    /// The kinds, or <c>null</c>.
+    /// </returns>
     public delegate IReadOnlyList<StorageImageSize>? StorageImageSizesHandler(int unit);
 
     /// <summary>Named delegate for stream-based mount operations. The machine registers one per slot.</summary>
@@ -418,13 +422,19 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
-        /// Gives a slot the list of new disk image sizes its units offer, for <see cref="CreateImage"/>.
+        /// Gives a slot the list of kinds of new disk image its units offer, for
+        /// <see cref="CreateImage(string, int, string, string, bool, IStorageImageMaker, out string)"/>.
         /// </summary>
+        /// <remarks>
+        /// A machine calls this next to the call that registers the slot. A kind is a size of
+        /// unformatted hard disk, an unformatted floppy, or a formatted disk from a layout; see
+        /// <see cref="StorageImageSize"/>.
+        /// </remarks>
         /// <param name="slotId">
         /// Slot identifier.
         /// </param>
         /// <param name="handler">
-        /// Lists the sizes for a unit; asked each time, so it can follow a BIOS loaded after the slot was made.
+        /// Lists the kinds for a unit; asked each time, so it can follow a BIOS loaded after the slot was made.
         /// </param>
         /// <returns>
         /// <c>true</c> when the slot exists.
@@ -478,9 +488,13 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
-        /// The sizes of new, empty disk image a unit of <paramref name="slotId"/> offers; empty when it
+        /// The kinds of new, empty disk image a unit of <paramref name="slotId"/> offers; empty when it
         /// offers none or the slot is unknown.
         /// </summary>
+        /// <remarks>
+        /// The formatted kinds come first, then the unformatted ones; within each group the order is
+        /// the machine's own. Every list a user sees, in a window or from a command, is this list.
+        /// </remarks>
         /// <param name="slotId">
         /// Slot identifier.
         /// </param>
@@ -488,7 +502,7 @@ namespace RetroCore.Machines.Base
         /// Unit number, 0-based.
         /// </param>
         /// <returns>
-        /// The sizes.
+        /// The kinds.
         /// </returns>
         public IReadOnlyList<StorageImageSize> GetImageSizes(string slotId, int unit)
         {
@@ -497,22 +511,16 @@ namespace RetroCore.Machines.Base
             {
                 return Array.Empty<StorageImageSize>();
             }
-            return entry.ImageSizes(unit) ?? Array.Empty<StorageImageSize>();
+            return FormattedFirst(entry.ImageSizes(unit) ?? Array.Empty<StorageImageSize>());
         }
 
         /// <summary>
-        /// Creates a new, empty disk image file at exactly one of the sizes a unit offers. The file is
-        /// made at its full size at once and is never grown afterwards. It is not mounted.
+        /// Creates a new, empty disk image file as exactly one of the kinds a unit offers that is made
+        /// of zeros. The file is made at its full size at once and is never grown afterwards. It is not mounted.
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// A raw image holds the disk's bytes and nothing else. A fixed VHD holds the same bytes followed by
-        /// a 512-byte trailer that records the size and geometry (see <see cref="FixedVhd"/>).
-        /// </para>
-        /// <para>
-        /// The folder rule holds here too: a new hard disk is not created in the floppy folder. An existing
-        /// file is never overwritten.
-        /// </para>
+        /// The same as <see cref="CreateImage(string, int, string, string, bool, IStorageImageMaker, out string)"/>
+        /// with no maker from the host: a kind that needs one is refused.
         /// </remarks>
         /// <param name="slotId">
         /// Slot identifier.
@@ -521,7 +529,7 @@ namespace RetroCore.Machines.Base
         /// Unit number, 0-based.
         /// </param>
         /// <param name="sizeId">
-        /// The id of one of the sizes <see cref="GetImageSizes"/> lists, matched ignoring case.
+        /// The id of one of the kinds <see cref="GetImageSizes"/> lists, matched ignoring case.
         /// </param>
         /// <param name="path">
         /// The new file.
@@ -536,6 +544,50 @@ namespace RetroCore.Machines.Base
         /// <c>true</c> when the file was created.
         /// </returns>
         public bool CreateImage(string slotId, int unit, string sizeId, string path, bool vhd, out string? problem)
+        {
+            return CreateImage(slotId, unit, sizeId, path, vhd, null, out problem);
+        }
+
+        /// <summary>
+        /// Creates a new, empty disk image file as exactly one of the kinds a unit offers. The file is
+        /// made at its full size at once and is never grown afterwards. It is not mounted.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Who writes the file follows the kind's maker (<see cref="StorageImageSize.Maker"/>):
+        ///  - <see cref="StorageImageSize.ZerosMaker"/>: this class. A raw image holds the disk's bytes, all zero, and nothing else. A fixed VHD holds the same bytes followed by a 512-byte trailer that records the size and geometry (see <see cref="FixedVhd"/>).
+        ///  - every other maker: <paramref name="maker"/>, which the host hands in. The file must come out at exactly the size the kind declares, or it is taken away again.
+        /// </para>
+        /// <para>
+        /// The checks are the same for every maker. The folder rule holds here too: a new hard disk
+        /// is not created in the floppy folder. An existing file is never overwritten.
+        /// </para>
+        /// </remarks>
+        /// <param name="slotId">
+        /// Slot identifier.
+        /// </param>
+        /// <param name="unit">
+        /// Unit number, 0-based.
+        /// </param>
+        /// <param name="sizeId">
+        /// The id of one of the kinds <see cref="GetImageSizes"/> lists, matched ignoring case.
+        /// </param>
+        /// <param name="path">
+        /// The new file.
+        /// </param>
+        /// <param name="vhd">
+        /// <c>true</c> for a fixed VHD, <c>false</c> for a raw image. Only a kind of zeros with cylinders, heads and sectors can be a VHD.
+        /// </param>
+        /// <param name="maker">
+        /// The host's maker for the kinds that are not made of zeros, or <c>null</c> when the host has none.
+        /// </param>
+        /// <param name="problem">
+        /// Why nothing was created, in plain words, when the result is <c>false</c>.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the file was created.
+        /// </returns>
+        public bool CreateImage(string slotId, int unit, string sizeId, string path, bool vhd, IStorageImageMaker? maker, out string? problem)
         {
             problem = null;
             SlotEntry? entry = FindSlot(slotId);
@@ -568,9 +620,17 @@ namespace RetroCore.Machines.Base
                 problem = $"the name of a new disk for this drive must end in {size.FileExtension}";
                 return false;
             }
-            if (vhd && !size.HasGeometry)
+            bool zeros = size.Maker == StorageImageSize.ZerosMaker;
+            if (vhd && (!zeros || !size.HasGeometry))
             {
                 problem = "this drive takes no VHD file";
+                return false;
+            }
+            if (!zeros && (maker == null || !maker.Knows(in size)))
+            {
+                // A fault of the program, not of the user: the machine declares a kind that the host's
+                // maker does not have. The test over all machines holds that this cannot happen there.
+                problem = $"this program cannot make '{size.DisplayName}' (maker '{size.Maker}', '{size.MakerOption}')";
                 return false;
             }
 
@@ -590,7 +650,14 @@ namespace RetroCore.Machines.Base
             {
                 string? folder = Path.GetDirectoryName(Path.GetFullPath(path));
                 if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
-                if (vhd)
+                if (!zeros)
+                {
+                    if (!MakeWithHostMaker(maker!, in size, path, out problem))
+                    {
+                        return false;
+                    }
+                }
+                else if (vhd)
                 {
                     FixedVhd.Create(path, size.Cylinders, size.Heads, size.SectorsPerTrack);
                 }
@@ -606,7 +673,7 @@ namespace RetroCore.Machines.Base
                 return false;
             }
 
-            Logger.Log($"[Storage] Created {(vhd ? "fixed VHD" : "raw")} disk '{path}': {size.DisplayName}, "
+            Logger.Log($"[Storage] Created {(!zeros ? (size.IsFormatted ? "formatted" : "unformatted") : vhd ? "fixed VHD" : "raw")} disk '{path}': {size.DisplayName}, "
                 + (size.HasGeometry ? $"{size.Cylinders} cylinders, {size.Heads} heads, {size.SectorsPerTrack} sectors per track, " : string.Empty)
                 + $"{size.Bytes} bytes", Logger.LogLevel.Machine);
             return true;
@@ -1057,6 +1124,66 @@ namespace RetroCore.Machines.Base
             return $"'{Path.GetFileName(full)}' is in the '{folderName}' folder, which holds {DriveMediaWords(folderType)}, "
                 + $"so it cannot go into {entry.Descriptor.Description} (a drive for {DriveMediaWords(category)}). "
                 + $"If the file really is one of the {DriveMediaWords(category)}, move it to that folder first.";
+        }
+
+        // The list with the formatted kinds first and the unformatted ones after them, each group in
+        // the order the machine gave (Ronny, 2 January 2027: "Both, formatted first"). A list that is
+        // already in that order, which every list of hard disk sizes is, comes back as it is.
+        private static IReadOnlyList<StorageImageSize> FormattedFirst(IReadOnlyList<StorageImageSize> kinds)
+        {
+            bool unformattedSeen = false;
+            bool outOfOrder = false;
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                if (!kinds[i].IsFormatted)
+                {
+                    unformattedSeen = true;
+                }
+                else if (unformattedSeen)
+                {
+                    outOfOrder = true;
+                    break;
+                }
+            }
+            if (!outOfOrder) return kinds;
+
+            StorageImageSize[] ordered = new StorageImageSize[kinds.Count];
+            int next = 0;
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                if (kinds[i].IsFormatted) ordered[next++] = kinds[i];
+            }
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                if (!kinds[i].IsFormatted) ordered[next++] = kinds[i];
+            }
+            return ordered;
+        }
+
+        // Lets the host's maker fill a new file. The file is made here with CreateNew, so it is this
+        // call's own file; when the maker fails, or writes another size than the kind declares, the
+        // file is taken away again and nothing half-made is left for a drive to mount.
+        private static bool MakeWithHostMaker(IStorageImageMaker maker, in StorageImageSize kind, string path, out string? problem)
+        {
+            bool made;
+            long written;
+            using (FileStream fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                made = maker.Make(in kind, fs, out problem);
+                fs.Flush();
+                written = fs.Length;
+            }
+            if (made && written != kind.Bytes)
+            {
+                made = false;
+                problem = $"the maker wrote {written} bytes for '{kind.DisplayName}', which is declared as {kind.Bytes} bytes";
+            }
+            if (!made)
+            {
+                File.Delete(path);
+                problem ??= "the maker gave no reason";
+            }
+            return made;
         }
 
         private static string? FindMediaSubDir(MediaDirectoryAttribute[] attrs, MachineMediaType category)

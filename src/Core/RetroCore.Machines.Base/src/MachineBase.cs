@@ -2055,6 +2055,10 @@ namespace RetroCore.Machines.Base
             => Storage.CreateImage(slotId, unit, sizeId, path, vhd, out problem);
 
         /// <inheritdoc/>
+        public bool CreateImage(string slotId, int unit, string sizeId, string path, bool vhd, IStorageImageMaker? maker, out string? problem)
+            => Storage.CreateImage(slotId, unit, sizeId, path, vhd, maker, out problem);
+
+        /// <inheritdoc/>
         public bool Unmount(string slotId, int unit)
             => Storage.Unmount(slotId, unit);
 
