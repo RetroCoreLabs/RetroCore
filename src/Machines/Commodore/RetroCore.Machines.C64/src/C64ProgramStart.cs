@@ -66,6 +66,18 @@ namespace RetroCore.Machines.C64
             return true;
         }
 
+        /// <summary>
+        /// Finds the first instruction of a program this C64 would start, see <see cref="C64ProgramLoader.TryFindStart"/>.
+        /// </summary>
+        /// <param name="data">The file.</param>
+        /// <param name="address">The address.</param>
+        /// <returns><see langword="false"/> when it is not known, or when this C64 may never get there.</returns>
+        internal bool TryFindStart(byte[]? data, out uint address)
+        {
+            address = 0;
+            return _knowsKernal && _board.Cartridge.Name == null && C64ProgramLoader.TryFindStart(data, out address);
+        }
+
         /// <summary>Forgets a program that waits for the end of the start-up.</summary>
         internal void Forget()
         {

@@ -7,13 +7,17 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using NUnit.Framework;
 using RetroCore.CPU.Base;
 using RetroCore.Debugger.Dap.Client;
 using RetroCore.Debugger.Dap.Client.Transport;
 using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Debugger.Dap.Protocol.Enums;
+using RetroCore.Debugger.Dap.Protocol.Events;
 using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Debugger.Dap.Protocol.Responses;
@@ -106,6 +110,97 @@ namespace RetroCore.Machines.C64.Tests
             // Over the wait for the bottom of the picture.
             Step(DapCommands.Next);
             AssertStandsAt(13);
+        }
+
+        /// <summary>
+        /// Launched with the wish to stand at entry, the program is started and stands at its first instruction, not in
+        /// the ROM; also when another program runs, and then the C64 is switched off and on first.
+        /// </summary>
+        /// <param name="whileItRuns">Whether the program runs already.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Launch_StopOnEntry_StandsAtTheFirstInstruction(bool whileItRuns)
+        {
+            if (whileItRuns)
+            {
+                Assert.That(ProgramFileLoader.TryLoad(_c64, Program, autoRun: true, out string problem), Is.True, problem);
+                for (int i = 0; i < 10; i++) _c64.Run(100_000);
+                Assert.That(_c64.Peek(MessageFlag), Is.Zero, "the program runs");
+            }
+            List<StoppedEventBody> stops = new List<StoppedEventBody>();
+            using ManualResetEventSlim told = new ManualResetEventSlim();
+            _client.Stopped += body =>
+            {
+                lock (stops) stops.Add(body);
+                told.Set();
+            };
+
+            Ask(DapCommands.Initialize, new InitializeRequest { AdapterId = "c64-source-test" });
+            Ask(DapCommands.Launch, new LaunchRequest { Program = Program, StopOnEntry = true });
+            Ask(DapCommands.ConfigurationDone, new object());
+            RunToStop();
+
+            AssertStandsAt(7);
+            Assert.That(told.Wait(TimeSpan.FromSeconds(10)), Is.True, "the client is told");
+            lock (stops)
+            {
+                Assert.That(stops, Has.Count.EqualTo(1));
+                Assert.That(stops[0].Reason, Is.EqualTo(DapStopReason.Entry));
+            }
+
+            // It goes on from there as from any other stop.
+            Step(DapCommands.Next);
+            AssertStandsAt(8);
+        }
+
+        /// <summary>
+        /// A program in BASIC alone has no first instruction of its own: it is loaded and not started.
+        /// </summary>
+        [Test]
+        public void AProgramWithoutSys_HasNoStartAddress()
+        {
+            string folder = C64TestSupport.MakeFolderWithFile("poke.prg", C64TestSupport.BasicPokeProgram);
+            try
+            {
+                Assert.That(((IProgramStartAddress)_c64).TryFindProgramStart(Path.Combine(folder, "poke.prg"), out _), Is.False);
+                Assert.That(((IProgramStartAddress)_c64).TryFindProgramStart(Path.Combine(folder, "none.prg"), out _), Is.False);
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            Assert.That(((IProgramStartAddress)_c64).TryFindProgramStart(Program, out uint start), Is.True);
+            Assert.That(start, Is.EqualTo(2061u));
+        }
+
+        /// <summary>
+        /// The number after SYS is read as BASIC reads it; a sum is not worked out, and then no address is given.
+        /// </summary>
+        /// <param name="statement">What stands after SYS.</param>
+        /// <param name="expected">The address, or -1 for none.</param>
+        [TestCase("2061", 2061)]
+        [TestCase(" (2061)", 2061)]
+        [TestCase("20 61:", 2061)]
+        [TestCase("2061 GAME", 2061)]
+        [TestCase("2061\u00AA3", -1)]
+        [TestCase("2061.5", -1)]
+        [TestCase("70000", -1)]
+        [TestCase("A", -1)]
+        public void TheNumberAfterSys(string statement, int expected)
+        {
+            byte[] file = new byte[8 + statement.Length];
+            new byte[] { 0x01, 0x08, 0x0B, 0x08, 0x0A, 0x00, 0x9E }.CopyTo(file, 0);
+            for (int i = 0; i < statement.Length; i++) file[7 + i] = (byte)statement[i];
+            string folder = C64TestSupport.MakeFolderWithFile("sys.prg", file);
+            try
+            {
+                bool found = ((IProgramStartAddress)_c64).TryFindProgramStart(Path.Combine(folder, "sys.prg"), out uint address);
+                Assert.That(found ? (int)address : -1, Is.EqualTo(expected));
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
         }
 
         /// <summary>

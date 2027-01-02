@@ -114,7 +114,7 @@ What `launch` understands:
 | Setting | Meaning |
 |---|---|
 | `program` | The file to load. Motorola S-record and Intel HEX go into every machine, besides the machine's own kinds |
-| `stopOnEntry` | `true` stands still at the first instruction |
+| `stopOnEntry` | `true` stands still at the first instruction. On a C64 the program is started first, and its first instruction is the one the `SYS` in its first BASIC line names; a program without `SYS` is loaded, not started, and waits for `RUN` |
 | `textStart` | A hexadecimal address: the file is plain bytes, goes there, and starts there |
 
 Start the machine before you connect. `launch` is refused with "This machine cannot load a program file" when there is none.
